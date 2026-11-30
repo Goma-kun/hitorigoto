@@ -388,6 +388,9 @@ struct FlashSheet: View {
                         let cue = Quiz.cue(c) ?? ""
                         Text(cue).font(cue.count > 36 ? .headline : .title3.weight(.bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
                             .lineLimit(open ? nil : 3)
+                        if !open, let head = Quiz.opening(c, among: model.snapshot.phrases) {
+                            Text(String(localized: "出だし: \(head)")).font(.callout.weight(.semibold)).foregroundStyle(Theme.accent)
+                        }
                         if open {
                             HStack(spacing: 4) {
                                 Text(c.phrase).font(.title2.weight(.heavy)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)

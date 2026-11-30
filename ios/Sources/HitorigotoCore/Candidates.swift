@@ -141,9 +141,20 @@ public enum Quiz {
 
     /// 問題文。意味があれば意味、無ければ言ってしまった形。どちらも無い表現は出題しない
     public static func cue(_ c: PhraseCard) -> String? {
-        if !c.meaning.isEmpty { return c.meaning }
+        let m = PhraseLogic.cleanMeaning(c.meaning)
+        if !m.isEmpty { return m }
         if !c.note.isEmpty { return "✗ \(c.note)" }
         return nil
+    }
+
+    /// 出だしの手がかり。同じ問題文の表現がほかにもあるときだけ、答えの最初の 2 語を返す
+    /// （「英語ならこう」の 2 通りを両方入れると意味の文が同じになり、どちらを答えるのか分からない・2026-11-30 本人の指摘）
+    public static func opening(_ c: PhraseCard, among list: [PhraseCard]) -> String? {
+        guard let mine = cue(c) else { return nil }
+        guard pool(list).contains(where: { $0.id != c.id && cue($0) == mine }) else { return nil }
+        let words = c.phrase.split(separator: " ")
+        guard words.count > 2 else { return nil }
+        return words.prefix(2).joined(separator: " ") + " …"
     }
 
     /// 次に出す日。まだ一度も答えていなければ入れた翌日（入れたばかりで答えを見た直後には問わない）

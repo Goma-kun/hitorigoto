@@ -117,6 +117,17 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(s.candidates.isEmpty)
     }
 
+    func testQuizOpeningOnlyWhenCueIsShared() {
+        let a = PhraseCard(id: "a", phrase: "Could you say that again?", meaning: "聞き返すときの言い方（英語で迷ったところ）", added: "2026-10-15", due: "2026-10-15")
+        let b = PhraseCard(id: "b", phrase: "Sorry, I didn't catch that.", meaning: "聞き返すときの言い方", added: "2026-10-15", due: "2026-10-15")
+        let c = PhraseCard(id: "c", phrase: "I didn't have it in me", meaning: "その気力がなかった", added: "2026-10-15", due: "2026-10-15")
+        XCTAssertEqual(Quiz.cue(a), "聞き返すときの言い方", "asks の印は問題文に出さない")
+        XCTAssertEqual(Quiz.opening(a, among: [a, b, c]), "Could you …")
+        XCTAssertEqual(Quiz.opening(b, among: [a, b, c]), "Sorry, I …")
+        XCTAssertNil(Quiz.opening(c, among: [a, b, c]), "問題文が 1 枚だけなら手がかりは出さない")
+        XCTAssertNil(Quiz.opening(a, among: [a, c]))
+    }
+
     func testQuizSchedule() {
         var c = PhraseCard(id: "q", phrase: "I didn't have it in me", meaning: "その気力がなかった", added: "2026-10-15", due: "2026-10-15")
         XCTAssertEqual(Quiz.due(c), "2026-10-16", "答えるまでは入れた翌日から出る")
