@@ -384,7 +384,10 @@ struct FlashSheet: View {
                         Text(c.meaning.isEmpty ? String(localized: "前はこう言っていました。自然な\(model.targetLanguage.name)では？")
                                                : String(localized: "\(model.targetLanguage.name)で何と言いますか？"))
                             .font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
-                        Text(Quiz.cue(c) ?? "").font(.title3.weight(.bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
+                        // 問題文は短く見せる。意味の欄に長いメモを入れた表現は、答えを開くまで 3 行で切る（2026-11-30 本人の指摘「文章が長すぎる」）
+                        let cue = Quiz.cue(c) ?? ""
+                        Text(cue).font(cue.count > 36 ? .headline : .title3.weight(.bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
+                            .lineLimit(open ? nil : 3)
                         if open {
                             HStack(spacing: 4) {
                                 Text(c.phrase).font(.title2.weight(.heavy)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)

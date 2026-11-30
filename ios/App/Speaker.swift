@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import SwiftUI
 
 /// 英語の文を端末の声で読み上げる。**端末の中だけで鳴る**ので、通信もお金もかからない
@@ -30,8 +31,31 @@ final class Speaker: NSObject, ObservableObject {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if speaking == t { stop(); return }
-        speak(t, rate: rate, language: language)
+        guard let natural else { speak(t, rate: rate, language: language); return }
+        // AI の自然な声で読む（端末の声は、上等な声を入れていない端末だと機械そのものに聞こえる・2026-11-30 本人の指摘）。
+        // 一度作った声は端末に置いて、次からは通信なしですぐ鳴らす。取れなければ端末の声
+        let epoch = begin()
+        speaking = t
+        let lang = language ?? self.language
+        Task {
+            var wav = SpokenCache.load(t, voice: natural.voice, language: lang)
+            if wav == nil {
+                loading = t
+                wav = await natural.make(t, lang)
+                if loading == t { loading = nil }
+                if let wav { SpokenCache.save(wav, text: t, voice: natural.voice, language: lang) }
+            }
+            guard epoch == self.epoch else { return }   // 待っている間に止められた（録音を始めた・別の文を押した）
+            if let wav, play(wav, epoch: epoch) { return }
+            speak(t, rate: rate, language: language)
+        }
     }
+
+    /// 読み上げボタンを AI の声にする口（AppModel が設定に合わせて入れる。nil なら端末の声）。
+    /// voice は置いておく声の見分けに使う名前
+    var natural: (voice: String, make: (_ text: String, _ language: String) async -> Data?)?
+    /// AI の声を取りに行っている文（ボタンをくるくるにする）
+    @Published private(set) var loading: String?
 
     /// 読む（読み上げ中なら止めてから）。会話の返事を自動で読むときはこちら（押し直しで止まらないように）
     /// language を渡すと、その言語の声で読む（トラさんの日本語など）。省略すると設定の「話す言語」
@@ -95,6 +119,7 @@ final class Speaker: NSObject, ObservableObject {
         flushCapture()
         player?.stop(); player = nil
         speaking = nil
+        loading = nil
         playingFile = nil
         leadPlaying = false
         leadEnd = nil
@@ -228,7 +253,7 @@ final class Speaker: NSObject, ObservableObject {
 
 extension Speaker: AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in if self.player === p { self.flushCapture(); self.playingFile = nil; self.player = nil; self.leadPlaying = false } }
+        Task { @MainActor in if self.player === p { self.flushCapture(); self.playingFile = nil; self.player = nil; self.leadPlaying = false; self.speaking = nil } }
     }
 }
 
@@ -253,18 +278,60 @@ struct SpeakButton: View {
     @ObservedObject private var speaker = Speaker.shared
 
     private var isSpeaking: Bool { speaker.speaking == text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isLoading: Bool { speaker.loading == text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Button {
             speaker.toggle(text, language: language)
         } label: {
-            Image(systemName: isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2")
-                .font(.system(size: 15))
-                .foregroundStyle(isSpeaking ? Theme.accent : Theme.muted)
-                .frame(width: 32, height: 32)       // 指で押せる大きさ
-                .contentShape(Rectangle())
+            Group {
+                if isLoading { ProgressView().controlSize(.small) }
+                else {
+                    Image(systemName: isSpeaking ? "speaker.wave.2.fill" : "speaker.wave.2")
+                        .font(.system(size: 15))
+                        .foregroundStyle(isSpeaking ? Theme.accent : Theme.muted)
+                }
+            }
+            .frame(width: 32, height: 32)       // 指で押せる大きさ
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("読み上げます")
+    }
+}
+
+/// 読み上げボタンで作った AI の声の置き場（端末の中だけ）。同じ文は 2 回目から通信なしで鳴る。
+/// キャッシュの場所なので、端末の空きが減れば OS が消すことがある（消えたら作り直すだけ）
+enum SpokenCache {
+    private static let keep = 300
+    private static var dir: URL? {
+        guard let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+        let d = base.appendingPathComponent("Spoken", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    private static func url(_ text: String, voice: String, language: String) -> URL? {
+        let digest = SHA256.hash(data: Data("\(voice)|\(language)|\(text)".utf8)).map { String(format: "%02x", $0) }.joined()
+        return dir?.appendingPathComponent(digest + ".wav")
+    }
+
+    static func load(_ text: String, voice: String, language: String) -> Data? {
+        guard let u = url(text, voice: voice, language: language), let d = try? Data(contentsOf: u), d.count > 44 else { return nil }
+        return d
+    }
+
+    static func save(_ wav: Data, text: String, voice: String, language: String) {
+        guard let u = url(text, voice: voice, language: language) else { return }
+        try? wav.write(to: u, options: .atomic)
+        prune()
+    }
+
+    /// 増えすぎたら古い順に消す
+    private static func prune() {
+        guard let dir, let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]),
+              files.count > keep else { return }
+        let dated = files.map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+        for (u, _) in dated.sorted(by: { $0.1 < $1.1 }).prefix(files.count - keep) { try? FileManager.default.removeItem(at: u) }
     }
 }

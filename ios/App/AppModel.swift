@@ -48,13 +48,13 @@ final class AppModel: ObservableObject {
     /// 「声を足す」（自分や友人の声の複製）の今日の回数
     @Published var cloneQuota: GeminiClient.Quota?
     /// 「三人で話す」の相手役（言語ごとに覚える）とトラさんの声
-    @Published var partnerId: String { didSet { UserDefaults.standard.set(partnerId, forKey: "talkPartner." + language) } }
+    @Published var partnerId: String { didSet { UserDefaults.standard.set(partnerId, forKey: "talkPartner." + language) ; wireSpeaker() } }
     @Published var toraVoice: String { didSet { UserDefaults.standard.set(toraVoice, forKey: "talkToraVoice") } }
     /// ネイティブ役の聞き取りやすさ（はっきり／ふつう）
     @Published var clarity: Voice.Clarity { didSet { UserDefaults.standard.set(clarity.rawValue, forKey: "talkClarity") } }
     var partner: Partner { Partners.find(partnerId, language: targetLanguage, custom: CustomVoices.shared.partners) }
     /// 「三人で話す」で Sam とトラさんを AI の自然な声で話させる（既定で入）。切ると端末の声（通信なし）
-    @Published var naturalVoice: Bool { didSet { UserDefaults.standard.set(naturalVoice, forKey: "talkNaturalVoice") } }
+    @Published var naturalVoice: Bool { didSet { UserDefaults.standard.set(naturalVoice, forKey: "talkNaturalVoice") ; wireSpeaker() } }
     /// 「三人で話す」の会話そのものの音声（自分の声＋相手役＋トラさん）を端末に残すか。既定はオフ（声を残すのは本人が選んでから）
     @Published var keepTalkAudio: Bool { didSet { UserDefaults.standard.set(keepTalkAudio, forKey: "talkKeepAudio") } }
     /// iCloud で同じ Apple アカウントの iPhone・Mac と記録を揃える（既定で入）
@@ -86,8 +86,21 @@ final class AppModel: ObservableObject {
         toraVoice = d.string(forKey: "talkToraVoice") ?? Voice.defaultToraVoice
         clarity = Voice.Clarity(rawValue: d.string(forKey: "talkClarity") ?? "") ?? .natural
         Speaker.shared.language = language
+        wireSpeaker()
         updateSync()
         TapeAudio.sweepTemporary()
+    }
+
+    /// 読み上げボタン（例文・答え・直し）を AI の自然な声にする。声は「三人で話す」で選んだ相手役のもの、
+    /// 話し方は「はっきり」（真似して口に出すのが目的なので）。「自然な声で話す」を切っていれば端末の声
+    private func wireSpeaker() {
+        guard naturalVoice else { Speaker.shared.natural = nil; return }
+        let p = partner
+        Speaker.shared.natural = (p.voice, { [weak self] text, _ in
+            guard let self, let client = self.talkClient else { return nil }
+            let part = VoicePart(speaker: Voice.native, text: text, style: Voice.nativeStyle(p, clarity: .clear))
+            return try? await client.speech([part], voices: Voice.voices(partner: p, tora: self.toraVoice))
+        })
     }
 
     // MARK: - iCloud 同期
