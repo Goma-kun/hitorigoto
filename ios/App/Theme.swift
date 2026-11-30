@@ -125,5 +125,14 @@ enum Mark {
 extension View {
     /// 縦スクロールの中身の幅を、スクロールの枠の幅に固定する。
     /// 中身が少しでも枠より広いと、横に引っぱったときに画面が左右に動いて余白が見える（2026-11-28 本人指摘）
-    func pinToScrollWidth() -> some View { containerRelativeFrame(.horizontal) }
+    ///
+    /// Mac のシートの中では containerRelativeFrame が枠の幅を取れず、中身が細い縦線につぶれる（2026-12-01 本人指摘・三人で話す）。
+    /// Mac は横に引っぱっても動かないので、幅いっぱいに広げるだけにする。
+    @ViewBuilder func pinToScrollWidth() -> some View {
+        #if os(macOS)
+        frame(maxWidth: .infinity)
+        #else
+        containerRelativeFrame(.horizontal)
+        #endif
+    }
 }
