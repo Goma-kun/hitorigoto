@@ -144,6 +144,15 @@ take と get の選び違いなど）は、そのまま指摘して構いませ�
   "corrected_text" でその語（例: lag、latency）を使い、「思い出せない」の一文は残さず、その直しを "issues" に入れてください。
 - 言い切れていない文（if 〜 だけで終わった、など）は、言いたかった続きを補って残してください。if を消して別の意味の文
   （「〜すれば伸びると思う」を「〜を足せると思う」に）にしないでください。
+- 正しく言えていて自然な言い方は、好みで別の形に書き換えないでください。直すのは誤りと不自然な言い方だけです。
+  とくに、頼んでまだ結果が出ていない・今も続いている話の現在完了（I've asked him to fix it）を過去形（I asked）にしたり、
+  見通しを言う will（I think it'll be a good day）を be going to にしたりしないでください。どちらも元のままで正しい英語です。
+  学習者が自分で言い直したところ（I asked... I've asked Claude to fix this）は、言い直した後の形（I've asked）を "corrected_text" に残します。
+  「過去のことだから過去形で」と I've asked を I asked に直すのは誤りです（頼んだ結果を今待っている話は現在完了が合います）。
+- 同じことを日本語と英語で 2 回言ったところ（日本語で言ってから、すぐ英語で同じことを言い直した、など）は、"corrected_text" では
+  1 文にまとめてください。例: 「説明が全部詰まって読めないしクリックもできない」と日本語で言い、続けて I can't click and read the explanation
+  と言ったら、"corrected_text" は Everything is crammed in there, so I can't read or click anything. の 1 文だけにします。
+  日本語の分を英語にした文と、言い直した英語の文を、両方並べて残さないでください。
 - "issues" と "more_fixes" の "suggestion" は、"corrected_text" に実際に書いた形と同じにしてください
   （説明では has a high bar と勧めたのに、本文は the bar is pretty high になっている、という食い違いを作らない）。
   同じ箇所の直しを "issues" と "more_fixes" の両方に入れないでください。
