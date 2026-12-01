@@ -48,6 +48,20 @@ Last night, as I said, I couldn't find it, but today I stopped by another superm
         XCTAssertFalse(Audit.needed(said: said, feedback: fb, language: .enUS))
     }
 
+    // 説明した形が修正版に無い直し（説明は feel・修正版は realize）を機械で拾い、点検に渡す
+    func testMismatchedSuggestionIsPassedToAudit() {
+        let corrected = "I often hear that practice matters, and I really realize the value of practice. I went to a shop and bought a newspaper."
+        let fb = Feedback(correctedText: corrected,
+                          issues: [Issue(type: "phrasing", original: "I strongly notice that value", suggestion: "I really feel the value", reason: "")],
+                          moreFixes: [Fix(original: "buy a news paper", suggestion: "bought a newspaper", note: "n"),
+                                      Fix(original: "practice is, you know", suggestion: "practice counts / practice matters", note: "n")])
+        let off = Audit.mismatched(feedback: fb)
+        XCTAssertEqual(off.map(\.suggestion), ["I really feel the value"])   // そのまま出てくる形と、「A / B」の片方が出てくる形は拾わない
+        let msg = Audit.userMessage(said: "I strongly notice that value.", feedback: fb)
+        XCTAssertTrue(msg.contains("説明の形が修正版に見当たらない直し"))
+        XCTAssertTrue(msg.contains("- I strongly notice that value → I really feel the value"))
+    }
+
     func testParseAndMerge() {
         let raw = """
         {"corrected_patches": [

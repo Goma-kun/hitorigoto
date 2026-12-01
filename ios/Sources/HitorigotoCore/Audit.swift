@@ -146,6 +146,11 @@ public enum Audit {
      - 学習者が「ぴったりの語があるのに思い出せない」と言ったのに、その語を使わず「思い出せない」の文が残っているところ
        （その語 lag・latency などを使い、思い出せないの一文は外す。その直しを "more_fixes" にも入れる）
      - 言い切れていない if 文が、別の意味の文に書き換わっているところ（言いたかった続きを補った形に戻す）
+     - 「すでに説明した直し」の直した形と、修正版の言い方が食い違っているところ（説明は I really feel the importance なのに、
+       修正版は I really realize the importance、など）。修正版の文を、説明した形にそろえる。
+       「説明の形が修正版に見当たらない直し」が渡されたら、1 件ずつ修正版と見比べる（語順が離れているだけで同じ言い方なら何もしない）
+     - 学習者の問いかけ（〜って何て言うんだろう／〜とか言うのかな）が、英語の質問文（Is it correct to say ...? / How do you say ...?）
+       として残っているところ。その質問文を外した形に差し替える（前の文とつなげて 1 文で引いてよい）
    - 文・例・数字・固有名詞を削る差し替えはしない。直すところが無ければ空配列にする
    - 修正版の打ち間違いは学習者の誤りではないので、"more_fixes" には入れない。
      学習者の誤りが残っていたところを直した場合だけ、その直しを "more_fixes" にも入れる（"original" は学習者が言った形）
@@ -201,7 +206,32 @@ public enum Audit {
                 lines.append("\(k + 1). \(g.removed.isEmpty ? "（なし）" : g.removed.joined(separator: " ")) → \(g.added.joined(separator: " "))（… \(g.context) …）")
             }
         }
+        let off = mismatched(feedback: fb)
+        if !off.isEmpty {
+            lines.append("\n## 説明の形が修正版に見当たらない直し（言った形 → 説明した形）")
+            for f in off { lines.append("- \(f.original) → \(f.suggestion)") }
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// 説明した形（suggestion）が、修正版にそのままの並びで出てこない直し。
+    /// 「説明は feel なのに修正版は realize」の食い違いを機械で拾って点検に渡す（指示文だけでは 2 回に 2 回残った・2026-11-27）。
+    /// 「A / B」と並べた形はどれか 1 つが出ていればよい。語順が離れているだけのものも拾うので、判断は点検側に任せる
+    public static func mismatched(feedback fb: Feedback) -> [Fix] {
+        let body = " " + words(fb.correctedText).joined(separator: " ") + " "
+        guard body.count > 2 else { return [] }
+        func found(_ s: String) -> Bool {
+            s.components(separatedBy: "/").contains { alt in
+                let w = words(alt)
+                return !w.isEmpty && body.contains(" " + w.joined(separator: " ") + " ")
+            }
+        }
+        var out: [Fix] = []
+        for i in fb.issues where !i.suggestion.isEmpty && !found(i.suggestion) {
+            out.append(Fix(original: i.original ?? "", suggestion: i.suggestion, note: ""))
+        }
+        for f in fb.moreFixes where !f.suggestion.isEmpty && !found(f.suggestion) { out.append(f) }
+        return out
     }
 
     // MARK: - 返事を読む・足す
