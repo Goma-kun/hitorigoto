@@ -77,7 +77,7 @@ struct PhrasesView: View {
         .background(Theme.bg)
         .sheet(isPresented: $adding) { AddPhraseSheet().environmentObject(model) }
         .sheet(isPresented: $scanning) { ScanSheet().environmentObject(model) }
-        .onAppear { model.refreshInbox(); if DevHooks.openScan { scanning = true } }
+        .onAppear { model.refreshInbox(); if DevHooks.openScan { scanning = true }; if DevHooks.openFlash { flashing = true } }
         .sheet(isPresented: $flashing) { FlashSheet().environmentObject(model) }
         .sheet(item: $opened) { p in PhraseDetailSheet(card: p).environmentObject(model) }
         .confirmationDialog("「\(confirmDelete?.phrase ?? "")」を削除しますか？", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }), titleVisibility: .visible) {
@@ -387,13 +387,15 @@ struct FlashSheet: View {
                         // 問題文は短く見せる。意味の欄に長いメモを入れた表現は、答えを開くまで 3 行で切る（2026-11-30 本人の指摘「文章が長すぎる」）
                         let cue = Quiz.cue(c) ?? ""
                         Text(cue).font(cue.count > 36 ? .headline : .title3.weight(.bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
-                            .lineLimit(open ? nil : 3)
+                            .lineLimit(open ? nil : 3).fixedSize(horizontal: false, vertical: open)
                         if !open, let head = Quiz.opening(c, among: model.snapshot.phrases) {
                             Text(String(localized: "出だし: \(head)")).font(.callout.weight(.semibold)).foregroundStyle(Theme.accent)
                         }
                         if open {
                             HStack(spacing: 4) {
+                                // 答えは必ず全文を見せる。実機で 1 行に切れて「…」になり、読み上げと合っていないように見えた（2026-12-01 本人の指摘）
                                 Text(c.phrase).font(.title2.weight(.heavy)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
+                                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                                 SpeakButton(text: c.phrase)
                             }
                             // スクショから入れた表現は例文を添える（覚えた場面を思い出す手がかり）
@@ -442,7 +444,7 @@ struct FlashSheet: View {
             .background(Theme.bg)
             .navigationTitle("覚えてますか？").compactNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } } }
-            .onAppear { if !started { start(all: false) } }
+            .onAppear { if !started { start(all: false); if DevHooks.openFlash { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { open = true } } } }
             .sheet(item: $explainFor) { src in
                 ExplainSheet(sessionId: src.sessionId, topic: src.topic, firstAsk: .alternatives).environmentObject(model)
             }

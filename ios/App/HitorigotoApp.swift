@@ -174,6 +174,15 @@ enum DevHooks {
         #endif
     }
 
+    /// -HGOpenFlash 1 表現タブを開いたら「覚えてますか？」を開き、答えも開いておく（画面の確かめ用）
+    static var openFlash: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "HGOpenFlash")
+        #else
+        return false
+        #endif
+    }
+
     static func apply() {
         #if DEBUG
         let d = UserDefaults.standard
