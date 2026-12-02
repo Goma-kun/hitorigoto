@@ -141,6 +141,8 @@ public enum Quiz {
 
     /// 問題文。意味があれば意味、無ければ言ってしまった形。どちらも無い表現は出題しない
     public static func cue(_ c: PhraseCard) -> String? {
+        // 答えに合う訳が付いていれば、それを問題文にする（意味の欄が場面の説明のままだと、答えが 1 つに決まらない・2026-12-02）
+        if let q = c.cue, !q.isEmpty { return q }
         let m = PhraseLogic.cleanMeaning(c.meaning)
         if !m.isEmpty { return m }
         if !c.note.isEmpty { return "✗ \(c.note)" }

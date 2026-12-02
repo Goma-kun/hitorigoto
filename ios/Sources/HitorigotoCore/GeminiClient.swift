@@ -461,6 +461,19 @@ public struct GeminiClient: Sendable {
     /// スクショ 1 枚から表現集の候補を取り出す（JPEG を渡す）。中継サーバーでは /v1/scan で別に数える
     public static let imageMaxBytes = 4 * 1024 * 1024
 
+    /// 「覚えてますか？」の問題文（答えの訳）と言い換えを付けてもらう（文字だけ・軽い）。中継サーバーでは「詳しく聞く」と同じ入口・同じ回数で数える
+    public func quizCues(_ cards: [PhraseCard], system: String) async throws -> [String: Cues.Fixed] {
+        guard !cards.isEmpty else { return [:] }
+        let raw = try await call([
+            "systemInstruction": ["parts": [["text": system]]],
+            "contents": [["role": "user", "parts": [["text": Cues.userMessage(cards)]]]],
+            "generationConfig": ["thinkingConfig": ["thinkingLevel": "low"], "responseMimeType": "application/json"],
+            "tools": [],
+        ], relayPath: "v1/explain")
+        if Logic.extractJsonObject(raw) == nil { throw Failure.parse }
+        return Cues.parse(raw)
+    }
+
     public func scanImage(_ jpeg: Data, system: String) async throws -> [ScanCandidate] {
         guard !jpeg.isEmpty, jpeg.count <= Self.imageMaxBytes else { throw Failure.audio }
         let raw = try await call([

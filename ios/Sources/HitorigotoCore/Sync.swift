@@ -169,6 +169,8 @@ public enum Sync {
         c.meaning = pickText(a.meaning, b.meaning)
         c.note = pickText(a.note, b.note)
         c.example = pickOptional(a.example, b.example)
+        c.cue = pickOptional(a.cue, b.cue)
+        c.alts = pickOptional(a.alts, b.alts)
         c.image = pickOptional(a.image, b.image)
         let added = [a.added, b.added].filter { !$0.isEmpty }
         c.added = added.min() ?? first.added

@@ -3811,6 +3811,16 @@
           }
         }
       }
+    },
+    "言い換え": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other ways to say it"
+          }
+        }
+      }
     }
   }
 }

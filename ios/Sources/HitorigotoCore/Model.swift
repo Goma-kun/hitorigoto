@@ -212,13 +212,18 @@ public struct PhraseCard: Codable, Equatable, Sendable, Identifiable {
     public var example: String?
     /// 元のスクショのファイル名（端末の phrase-images に置き、iCloud には添付ファイルとして送る）。アプリ版だけの欄
     public var image: String?
+    /// 「覚えてますか？」の問題文（答えに合う訳）。意味の欄が場面の説明になっている表現に、アプリが裏で付ける。アプリ版だけの欄。
+    /// 意味の欄を書き換えないのは、同期が長いほうの文を残すので、短い訳が元の説明に戻ってしまうため（2026-12-02）
+    public var cue: String?
+    /// 答えの言い換え（同じ場面で使える別の言い方・改行でつなぐ）。問題文と一緒にアプリが裏で付ける。アプリ版だけの欄
+    public var alts: String?
 
     public init(id: String, phrase: String, meaning: String = "", note: String = "", kind: String = "phrase",
                 source: String = "manual", added: String, due: String?, hits: Int = 0, status: String = "active",
-                history: [PhraseHistory] = [], manual: String? = nil, example: String? = nil, image: String? = nil) {
+                history: [PhraseHistory] = [], manual: String? = nil, example: String? = nil, image: String? = nil, cue: String? = nil, alts: String? = nil) {
         self.id = id; self.phrase = phrase; self.meaning = meaning; self.note = note; self.kind = kind
         self.source = source; self.added = added; self.due = due; self.hits = hits; self.status = status
-        self.history = history; self.manual = manual; self.example = example; self.image = image
+        self.history = history; self.manual = manual; self.example = example; self.image = image; self.cue = cue; self.alts = alts
     }
 
     public init(from decoder: Decoder) throws {
@@ -237,6 +242,8 @@ public struct PhraseCard: Codable, Equatable, Sendable, Identifiable {
         manual = try c.decodeIfPresent(String.self, forKey: .manual)
         example = try c.decodeIfPresent(String.self, forKey: .example)
         image = try c.decodeIfPresent(String.self, forKey: .image)
+        cue = try c.decodeIfPresent(String.self, forKey: .cue)
+        alts = try c.decodeIfPresent(String.self, forKey: .alts)
     }
 }
 

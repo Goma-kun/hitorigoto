@@ -495,6 +495,7 @@ final class AppModel: ObservableObject {
         }
         save()
         objectWillChange.send()
+        fixQuizCues()
     }
 
     /// 「今日は使わない」: 責めずにしばらく寝かせる（3 日 → 7 日 → 21 日）
@@ -754,7 +755,37 @@ final class AppModel: ObservableObject {
 
     /// 「日本語で言った分 → 英語ならこう」から表現集へ。意味の欄に日本語で言ったことを残す
     func addFromAsk(_ ask: Ask, way: String) -> Bool {
-        addPhrase(way, meaning: PhraseLogic.cleanMeaning(ask.said), kind: "phrase", source: "issue")
+        let ok = addPhrase(way, meaning: PhraseLogic.cleanMeaning(ask.said), kind: "phrase", source: "issue")
+        if ok { fixQuizCues() }
+        return ok
+    }
+
+    /// 「覚えてますか？」の問題文を、答えに合う文に直す（裏で 1 回・失敗しても何も出さない。次に開いたときにまた試す）。
+    /// 問いかけから入れた表現は、意味の欄が場面の説明になっていて、どの英語を答えるのか決まらなかった（2026-12-02 本人の指摘）
+    private var fixingCues = false
+    private var cuesTried: Set<String> = []
+    func fixQuizCues() {
+        guard !fixingCues, engine != "apple" else { return }
+        guard !Cues.targets(snapshot.phrases, skip: cuesTried).isEmpty else { return }
+        let client: GeminiClient
+        // 中継サーバーは回数を数えるので 1 回の起動で 1 組だけ。自分のキーなら続けて片づける
+        let rounds: Int
+        if usesRelay { client = GeminiClient(transport: Relay.transport); rounds = 1 }
+        else if let k = KeychainStore.apiKey { client = GeminiClient(key: k); rounds = 8 }
+        else { return }
+        fixingCues = true
+        Task {
+            defer { fixingCues = false }
+            for _ in 0..<rounds {
+                let cards = Array(Cues.targets(snapshot.phrases, skip: cuesTried).prefix(Cues.batch))
+                if cards.isEmpty { break }
+                cuesTried.formUnion(cards.map(\.id))
+                guard let fixed = try? await client.quizCues(cards, system: Cues.system(language: targetLanguage)), !fixed.isEmpty else { break }
+                snapshot.phrases = Cues.apply(snapshot.phrases, fixed: fixed)
+                save()
+                objectWillChange.send()
+            }
+        }
     }
 
     func hasPhrase(_ text: String) -> Bool { PhraseLogic.findPhrase(snapshot.phrases, text) != nil }

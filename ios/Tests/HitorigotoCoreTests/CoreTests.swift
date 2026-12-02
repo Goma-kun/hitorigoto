@@ -159,3 +159,53 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(Quiz.context(of: "zebra crossing", in: "I like cats. Dogs too."), "", "重ならなければ出さない")
     }
 }
+
+final class CuesTests: XCTestCase {
+    func testTargetsAndApply() {
+        let a = PhraseCard(id: "a", phrase: "Feel free to reach out", meaning: "手助けを申し出る時の自然な言い方（英語で迷ったところ）", source: "issue", added: "2026-10-22", due: "2026-10-23")
+        let b = PhraseCard(id: "b", phrase: "was high in calories", note: "took a lot of intake", source: "issue", added: "2026-10-22", due: "2026-10-23")
+        let c = PhraseCard(id: "c", phrase: "old one", meaning: "古いもの", added: "2026-10-22", due: nil, status: "archived")
+        let d = PhraseCard(id: "d", phrase: "done", meaning: "済み", added: "2026-10-22", due: "2026-10-23", cue: "済み")
+        XCTAssertEqual(Cues.targets([a, b, c, d]).map(\.id), ["a", "b"])
+        XCTAssertEqual(Cues.targets([a, b, c, d], skip: ["a"]).map(\.id), ["b"])
+        let fixed = Cues.parse(#"{"cards":[{"id":"a","cue":"まだ困っていたら、遠慮なく連絡してください","alts":["Don't hesitate to get in touch","Feel free to reach out"]},{"id":"b","cue":"was high in calories","alts":[]},{"id":"x","cue":"","alts":[]}]}"#)
+        XCTAssertEqual(fixed.count, 2)
+        let out = Cues.apply([a, b], fixed: fixed)
+        XCTAssertEqual(out[0].cue, "まだ困っていたら、遠慮なく連絡してください")
+        XCTAssertEqual(out[0].meaning, a.meaning)                       // 意味の欄は変えない（同期で戻るため）
+        XCTAssertEqual(Cues.altLines(out[0]), ["Don't hesitate to get in touch"])   // 答えと同じ文は言い換えに入れない
+        XCTAssertNil(out[1].cue)                                        // 答えと同じ文が返ってきたら付けない
+        XCTAssertEqual(Quiz.cue(out[0]), "まだ困っていたら、遠慮なく連絡してください")
+        XCTAssertEqual(Quiz.cue(out[1]), "✗ took a lot of intake")
+    }
+
+    func testCueSurvivesSyncAndCoding() throws {
+        var a = PhraseCard(id: "a", phrase: "Feel free to reach out", meaning: "長い長い説明の文", source: "issue", added: "2026-10-22", due: "2026-10-23")
+        let old = a                                                     // 古い版の端末（問題文の欄を知らない）
+        a.cue = "遠慮なく連絡してください"; a.alts = "Don't hesitate to get in touch"
+        let m = Sync.mergePhrase(a, old)
+        XCTAssertEqual(m.cue, a.cue); XCTAssertEqual(m.alts, a.alts); XCTAssertEqual(m.meaning, a.meaning)
+        let back = try JSONDecoder().decode(PhraseCard.self, from: JSONEncoder().encode(a))
+        XCTAssertEqual(back.cue, a.cue); XCTAssertEqual(back.alts, a.alts)
+    }
+}
+
+/// 本物の Gemini に頼んで、問題文と言い換えの出来を目で見る（HG_LIVE_CUES=1 のときだけ。鍵は ~/.config/nishira/gemini_api_key）
+final class CuesLiveTests: XCTestCase {
+    func testLive() async throws {
+        guard ProcessInfo.processInfo.environment["HG_LIVE_CUES"] == "1" else { throw XCTSkip("HG_LIVE_CUES=1 で実行") }
+        let key = try String(contentsOf: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/nishira/gemini_api_key"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cards = [
+            PhraseCard(id: "1", phrase: "Feel free to reach out if you're still running into any issues", meaning: "Feel free to reach out if you're still running into any issues.(相手の対応状況を確認したり手助けを申し出たりする時の自然な言い方（英語で迷ったところ）)", source: "issue", added: "2026-10-22", due: "2026-10-23"),
+            PhraseCard(id: "2", phrase: "was high in calories", note: "took a lot of intake", source: "issue", added: "2026-10-22", due: "2026-10-23"),
+            PhraseCard(id: "3", phrase: "take care of him attentively", meaning: "took good care of him: the simplest and most common way\nlooked after him closely: “watched over him closely”\ntook care of him with great care: here “care” repeats on purpose, so it’s best avoided", added: "2026-10-22", due: "2026-10-23", example: "言い換えのメモ\ntook good care of him: the simplest and most common way\nlooked after him closely: “watched over him closely”\ntook care of him with great care: here “care” repeats on purpose, so it’s best avoided"),
+            PhraseCard(id: "4", phrase: "He jumped onto my lap", meaning: "膝に乗ってきた", source: "issue", added: "2026-10-22", due: "2026-10-23"),
+            PhraseCard(id: "5", phrase: "it's been two days", meaning: "2 日ぶりは it's been two days で合っているか（英語で迷ったところ）", source: "issue", added: "2026-10-22", due: "2026-10-23"),
+            PhraseCard(id: "6", phrase: "get the hang of", meaning: "〜のコツをつかむ・慣れる", kind: "phrase", added: "2026-10-22", due: "2026-10-23"),
+        ]
+        let fixed = try await GeminiClient(key: key).quizCues(cards, system: Cues.system(language: .default, explanation: .ja))
+        for c in cards { print("LIVE", c.id, c.phrase, "=>", fixed[c.id]?.cue ?? "(なし)", "|", fixed[c.id]?.alts ?? []) }
+        XCTAssertEqual(fixed.count, cards.count)
+    }
+}

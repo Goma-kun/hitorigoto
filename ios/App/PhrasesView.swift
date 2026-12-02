@@ -381,13 +381,19 @@ struct FlashSheet: View {
                     let c = cards[i]
                     Text("\(i + 1) / \(cards.count)").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                     face {
-                        Text(c.meaning.isEmpty ? String(localized: "前はこう言っていました。自然な\(model.targetLanguage.name)では？")
+                        // 問題文（答えの訳）が付いていれば、どの表現も「先に母語 → 答えは対になった文」にそろう（2026-12-02 本人の指摘）
+                        let hasCue = !(c.cue ?? "").isEmpty
+                        Text(c.meaning.isEmpty && !hasCue ? String(localized: "前はこう言っていました。自然な\(model.targetLanguage.name)では？")
                                                : String(localized: "\(model.targetLanguage.name)で何と言いますか？"))
                             .font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                         // 問題文は短く見せる。意味の欄に長いメモを入れた表現は、答えを開くまで 3 行で切る（2026-11-30 本人の指摘「文章が長すぎる」）
                         let cue = Quiz.cue(c) ?? ""
                         Text(cue).font(cue.count > 36 ? .headline : .title3.weight(.bold)).foregroundStyle(Theme.text).multilineTextAlignment(.center)
                             .lineLimit(open ? nil : 3).fixedSize(horizontal: false, vertical: open)
+                        // 前に言ってしまった形は、問題文の下に小さく添える（何を直す問題かの手がかり）
+                        if hasCue, !c.note.isEmpty {
+                            Text("✗ \(c.note)").font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineLimit(2)
+                        }
                         if !open, let head = Quiz.opening(c, among: model.snapshot.phrases) {
                             Text(String(localized: "出だし: \(head)")).font(.callout.weight(.semibold)).foregroundStyle(Theme.accent)
                         }
@@ -397,6 +403,23 @@ struct FlashSheet: View {
                                 Text(c.phrase).font(.title2.weight(.heavy)).foregroundStyle(Theme.accent).multilineTextAlignment(.center)
                                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                                 SpeakButton(text: c.phrase)
+                            }
+                            // 言い換え（同じ場面で使える別の言い方）を、答えと同じ画面に出す（2026-12-02 本人の要望）
+                            let alts = Cues.altLines(c)
+                            if !alts.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("言い換え").font(.caption2.weight(.bold)).foregroundStyle(Theme.faint)
+                                    ForEach(alts, id: \.self) { a in
+                                        HStack(spacing: 4) {
+                                            Text(a).font(.callout).foregroundStyle(Theme.text).fixedSize(horizontal: false, vertical: true)
+                                            Spacer(minLength: 0)
+                                            SpeakButton(text: a)
+                                        }
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(Theme.bg, in: RoundedRectangle(cornerRadius: 10))
                             }
                             // スクショから入れた表現は例文を添える（覚えた場面を思い出す手がかり）
                             if let ex = c.example, !ex.isEmpty {
