@@ -57,6 +57,10 @@ final class ExamModel: ObservableObject {
     @Published private(set) var topic = ""
     /// 準備・スピーチの残り秒
     @Published private(set) var remaining = 0
+    /// 準備のタイマーを止めている（外で声を出せないときなど、自動で録音が始まらないようにする。2026-12-03 本人の要望）
+    @Published private(set) var prepPaused = false
+    /// スピーチの録音を一時停止している（残り時間も録音も止まる）
+    @Published private(set) var speechPaused = false
     @Published private(set) var lines: [TalkLine] = []
     @Published private(set) var result: ExamResult?
     @Published private(set) var saved: Session?
@@ -132,6 +136,7 @@ final class ExamModel: ObservableObject {
         pron = nil; notes = []; questions = 0; speechSeconds = 0
         startedAt = Date()
         phase = .prep
+        prepPaused = false
         countdown(Exam.prepSeconds) { [weak self] in await self?.startSpeech() }
     }
 
@@ -139,16 +144,45 @@ final class ExamModel: ObservableObject {
     func startSpeech() async {
         guard phase == .prep else { return }
         stopTimer()
+        prepPaused = false
         Speaker.shared.stop()
-        guard await record() else { phase = .prep; return }
+        guard await record() else { phase = .prep; prepPaused = true; return }
         phase = .speaking
+        speechPaused = false
         countdown(Exam.speechSeconds) { [weak self] in await self?.finishSpeech() }
+    }
+
+    /// 準備のタイマーを止める・また動かす（止めている間は自動で録音が始まらない。残り時間はそのまま）
+    func togglePrepPause() {
+        guard phase == .prep else { return }
+        if prepPaused {
+            prepPaused = false
+            countdown(remaining) { [weak self] in await self?.startSpeech() }
+        } else {
+            stopTimer()
+            prepPaused = true
+        }
+    }
+
+    /// スピーチの途中で止める・続ける（残り時間と録音を一緒に止める。続きは同じ 1 本の音声になる）
+    func toggleSpeechPause() {
+        guard phase == .speaking else { return }
+        if speechPaused {
+            recorder.resume()
+            speechPaused = false
+            countdown(remaining) { [weak self] in await self?.finishSpeech() }
+        } else {
+            stopTimer()
+            recorder.pause()
+            speechPaused = true
+        }
     }
 
     /// 話し終えた（2 分たつと自動で止まる。本番も 2 分で切られる）
     func finishSpeech() async {
         guard phase == .speaking else { return }
         stopTimer()
+        speechPaused = false
         guard let r = await stopRecording() else { return }
         speechSeconds = r.seconds
         guard r.seconds >= 10 else {
@@ -338,6 +372,7 @@ final class ExamModel: ObservableObject {
     func abandon() async {
         stopTimer()
         if phase == .speaking || phase == .answering { _ = await recorder.stop() }
+        speechPaused = false; prepPaused = false
         Speaker.shared.stop()
     }
 
@@ -408,6 +443,22 @@ struct ExamSheet: View {
                 }
             }
             .background(Theme.bg)
+            #if DEBUG
+            // -HGExamDemo pause：最初のトピックで準備に入り、3 秒後にタイマーを止める（画面の確かめ用）
+            .task {
+                guard UserDefaults.standard.string(forKey: "HGExamDemo") == "pause", exam.phase == .choose, let t = exam.topics.first else { return }
+                exam.choose(t)
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                exam.togglePrepPause()
+            }
+            .task {
+                guard UserDefaults.standard.string(forKey: "HGExamDemo") == "speechpause", exam.phase == .choose, let t = exam.topics.first else { return }
+                exam.choose(t)
+                await exam.startSpeech()
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                exam.toggleSpeechPause()
+            }
+            #endif
             .navigationTitle(String(localized: "英検 \(exam.level.label) 2 次の練習")).compactNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -516,7 +567,7 @@ struct ExamSheet: View {
                     Text(exam.topic).font(.title3.weight(.bold)).foregroundStyle(Theme.text).textSelection(.enabled)
                 }
                 VStack(spacing: 6) {
-                    Text(speaking ? String(localized: "スピーチ中") : String(localized: "準備（考える時間）"))
+                    Text(speaking ? (exam.speechPaused ? String(localized: "スピーチ（一時停止中）") : String(localized: "スピーチ中")) : (exam.prepPaused ? String(localized: "準備（タイマーを止めています）") : String(localized: "準備（考える時間）")))
                         .font(.callout.weight(.bold)).foregroundStyle(speaking ? Theme.bad : Theme.info)
                     Text(clock(exam.remaining))
                         .font(.system(size: 64, weight: .bold, design: .rounded)).monospacedDigit()
@@ -535,6 +586,14 @@ struct ExamSheet: View {
                         Label("話し終えた", systemImage: "stop.fill").font(.headline).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.bad).controlSize(.large)
+                    Button { exam.toggleSpeechPause() } label: {
+                        Label(exam.speechPaused ? String(localized: "続きを話す") : String(localized: "一時停止"),
+                              systemImage: exam.speechPaused ? "mic.fill" : "pause.fill").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).tint(Theme.info).controlSize(.large)
+                    if exam.speechPaused {
+                        Note(text: String(localized: "止めている間は、録音も残り時間も進みません。「続きを話す」で同じスピーチの続きから録ります。"))
+                    }
                 } else {
                     Card(title: String(localized: "組み立ての型")) {
                         step("1", "立場をはっきり言う（I strongly believe that ...）")
@@ -546,7 +605,13 @@ struct ExamSheet: View {
                         Label("準備を終えて話す", systemImage: "mic.fill").font(.headline).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.large)
-                    Note(text: String(localized: "1 分たつと自動で録音が始まります。"))
+                    Button { exam.togglePrepPause() } label: {
+                        Label(exam.prepPaused ? String(localized: "タイマーを動かす") : String(localized: "タイマーを止める"),
+                              systemImage: exam.prepPaused ? "play.fill" : "pause.fill").font(.headline).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).tint(Theme.info).controlSize(.large)
+                    Note(text: exam.prepPaused ? String(localized: "止めている間は、録音は始まりません。話すときは「準備を終えて話す」を押してください。")
+                                               : String(localized: "1 分たつと自動で録音が始まります。"))
                 }
             }
             .padding(12)

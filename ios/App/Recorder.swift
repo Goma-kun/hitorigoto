@@ -17,10 +17,17 @@ private final class Sink: @unchecked Sendable {
     private var analyzerFormat: AVAudioFormat?
     private var analyzerConverter: AVAudioConverter?
     private var analyzerFeed: [(AVAudioPCMBuffer) -> Void] = []
+    // 一時停止中は、届いた音をどこにも書かず・字幕にも流さず捨てる（マイクは掴んだまま。張り直しの失敗を避ける）
+    private var paused = false
+
+    func setPaused(_ on: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        paused = on
+    }
 
     func open(file: AVAudioFile, tape: AVAudioFile? = nil) {
         lock.lock(); defer { lock.unlock() }
-        self.file = file; self.converter = nil
+        self.file = file; self.converter = nil; paused = false
         self.tape = tape; self.tapeConverter = nil
     }
 
@@ -60,6 +67,7 @@ private final class Sink: @unchecked Sendable {
     /// 1 バッファぶんをファイルへ書き、認識にも流す。返り値はピーク（0〜1）
     func handle(_ buffer: AVAudioPCMBuffer) -> Float {
         lock.lock(); defer { lock.unlock() }
+        if paused { return 0 }
         // 変換器は最初のバッファの形式を見て作る（名指しで掴むマイクは、届くまで形式が分からない）
         if let file { Self.write(buffer, to: file, converter: &converter) }
         if let tape { Self.write(buffer, to: tape, converter: &tapeConverter) }
@@ -145,6 +153,10 @@ private final class DeviceCapture: NSObject, AVCaptureAudioDataOutputSampleBuffe
 final class Recorder: ObservableObject {
 
     @Published private(set) var isRecording = false
+    /// 録音の一時停止中（止めている間の音は録らず、秒数にも数えない。2026-12-03 本人の要望）
+    @Published private(set) var isPaused = false
+    private var pausedAt: Date?
+    private var pausedTotal: TimeInterval = 0
     @Published private(set) var seconds = 0
     @Published private(set) var level: Float = 0            // 0〜1。声が入っていることを見せる
     @Published private(set) var transcript = ""             // 字幕の確定分
@@ -206,6 +218,7 @@ final class Recorder: ObservableObject {
         try Platform.activateAudioSession()
 
         transcript = ""; interim = ""; seconds = 0; level = 0
+        isPaused = false; pausedAt = nil; pausedTotal = 0
         micSilent = false; lastSound = nil
         wantCaptions = captions
 
@@ -303,8 +316,8 @@ final class Recorder: ObservableObject {
         started = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, let s = self.started else { return }
-                self.seconds = Int(Date().timeIntervalSince(s))
+                guard let self, let s = self.started, !self.isPaused else { return }
+                self.seconds = Int(Date().timeIntervalSince(s) - self.pausedTotal)
                 self.micSilent = Date().timeIntervalSince(self.lastSound ?? s) >= Self.silentAfter
             }
         }
@@ -324,9 +337,29 @@ final class Recorder: ObservableObject {
         inputDetail = "\(Int(inFormat.sampleRate)) Hz・\(inFormat.channelCount)ch"
     }
 
+    /// 録音を一時停止する（席を外すときなど）。止めている間の音は捨て、秒数も進めない
+    func pause() {
+        guard isRecording, !isPaused else { return }
+        sink.setPaused(true)
+        isPaused = true; pausedAt = Date()
+        level = 0; micSilent = false
+    }
+
+    /// 一時停止していた録音を続ける（同じ 1 本の音声につながる）
+    func resume() {
+        guard isRecording, isPaused else { return }
+        if let p = pausedAt { pausedTotal += Date().timeIntervalSince(p) }
+        pausedAt = nil; isPaused = false
+        lastSound = Date()      // 止めていた間を「音が入っていない」に数えない
+        sink.setPaused(false)
+    }
+
     func stop() async -> Result? {
         guard isRecording else { return nil }
+        // 止めたまま終えたときも、止めていた間を秒数に入れない
+        if isPaused, let s = started, let p = pausedAt { seconds = Int(p.timeIntervalSince(s) - pausedTotal) }
         isRecording = false
+        isPaused = false; pausedAt = nil
         if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
         if let o = routeObserver { NotificationCenter.default.removeObserver(o); routeObserver = nil }
         restartTask?.cancel(); restartTask = nil
