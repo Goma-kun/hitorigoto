@@ -23,6 +23,8 @@ public enum Audit {
         /// 全文を書き直させると別の場所に打ち間違いが入る（2026-11-17 実測）ので、差し替えだけを受け取って機械で当てる
         public var patches: [Patch]
         public var fixes: [Fix]
+        /// 取り消す直しの「言った形」。学習者が「そうは言っていない」と訂正した聞き違いを、誤りの一覧から外す（2026-12-03）
+        public var retract: [String] = []
     }
     public struct Patch: Equatable, Sendable {
         public var from: String
@@ -131,6 +133,8 @@ public enum Audit {
    - 言った形のままだと**意味が変わってしまう**箇所（「完全にはやめていない」のつもりで「まったくやめない」と言った、など）は、
      必ず入れ、どう意味がずれるのかを "note" に書く
    - 「すでに説明した直し」と同じ中身は入れない
+   - 学習者の言った形が正しい英語で、修正版が好みで言い換えただけの箇所（gnus → wildebeests、money to travel → money for travel、など）は、
+     誤りとして説明しない。入れるなら "note" の最初に「言った形も正しい」と書き、どう違うかだけを言う
    - 言いよどみ（uh、um、you know）を消しただけ、言い直しや繰り返しを 1 回にまとめただけの箇所は入れない
 3. 修正版そのものも見直し、直すところを "corrected_patches" に入れてください。全文は書き直しません。
    - "from": 直す部分を含む 1 文を、修正版から**文頭から文末の記号までまるごと、一字も変えずに**引く
@@ -151,7 +155,16 @@ public enum Audit {
        「説明の形が修正版に見当たらない直し」が渡されたら、1 件ずつ修正版と見比べる（語順が離れているだけで同じ言い方なら何もしない）
      - 学習者の問いかけ（〜って何て言うんだろう／〜とか言うのかな）が、英語の質問文（Is it correct to say ...? / How do you say ...?）
        として残っているところ。その質問文を外した形に差し替える（前の文とつなげて 1 文で引いてよい）
+     - 学習者が、あとの発言で聞き取りを訂正しているところ（I didn't say "X". I said "Y". ／ X じゃなくて Y と言ったんです、など）。
+       X は学習者の誤りではなく、こちらの聞き違い。修正版の前のほうで X を推測で書き換えた文を、Y（Y に誤りがあれば直した形）に差し替える。
+       X を誤りとして説明した直しは取り消すので、その "original" を "retract" に入れる。Y の誤りを直したら、それは "more_fixes" に入れる
+     - 意味の取りにくい文を、別の意味の決まり文句に置き換えてあるところ（「今日の会話はどうだった？」のつもりの
+       how about this conversation が how are things on your end? になった、など）。前後の流れからいちばんありそうな意味を取り、
+       その意味のままの自然な形に戻す。"note" には「〜と言いたかったなら」と、どの意味に取ったかを書く
+     - 学習者の誤りが、少し形を変えただけで残っているところ。とくに語の組み合わせ（mistakes を improve する → fix / correct する）と、
+       助動詞の取り違え（「覚えておく」のつもりの I can remember → I'll remember）
    - 文・例・数字・固有名詞を削る差し替えはしない。直すところが無ければ空配列にする
+   - 学習者の言った前置き（it's not a specific place, but など、言いたかった中身のある部分）を消してあったら、戻す
    - 修正版の打ち間違いは学習者の誤りではないので、"more_fixes" には入れない。
      学習者の誤りが残っていたところを直した場合だけ、その直しを "more_fixes" にも入れる（"original" は学習者が言った形）
 4. 「機械で見つけた、説明の無い書き換え」が番号つきで渡されます。左が学習者の言った語、右が修正版の語、かっこの中は修正版での前後です。
@@ -178,7 +191,8 @@ public enum Audit {
   ],
   "corrected_patches": [
     { "from": "修正版の中の 1 文（そのまま）", "to": "直した 1 文" }
-  ]
+  ],
+  "retract": ["取り消す直しの、学習者が言った形（聞き違いだったもの。無ければ空配列）"]
 }
 """
 
@@ -211,7 +225,36 @@ public enum Audit {
             lines.append("\n## 説明の形が修正版に見当たらない直し（言った形 → 説明した形）")
             for f in off { lines.append("- \(f.original) → \(f.suggestion)") }
         }
+        let wrong = misheard(said: said)
+        if !wrong.isEmpty {
+            lines.append("\n## 学習者が「そうは言っていない」と訂正した聞き取り（学習者の誤りではない）")
+            for w in wrong { lines.append("- \(w)") }
+        }
         return lines.joined(separator: "\n")
+    }
+
+    /// 学習者が「I didn't say "X"」と訂正した X を拾う（引用符つきだけ。引用符は書き起こしが付ける）。
+    /// 聞き違いを言い間違いとして直しに載せ、修正版を推測で書き換えた回があった
+    /// （2026-12-03: How about Tora-san? を Have listening? と聞き取り、Have you been to ...? に直した）
+    public static func misheard(said: String) -> [String] {
+        let t = said.replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "“", with: "\"").replacingOccurrences(of: "”", with: "\"")
+        guard let re = try? NSRegularExpression(pattern: "\\bI (?:didn't|did not|never) (?:say|said),? *[\"']([^\"]{2,80}?)[\"']",
+                                                options: [.caseInsensitive]) else { return [] }
+        let ns = t as NSString
+        var out: [String] = []
+        for m in re.matches(in: t, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges > 1 {
+            let x = ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespaces)
+            if !words(x).isEmpty, !out.contains(x) { out.append(x) }
+        }
+        return out
+    }
+
+    /// 取り消しに当たる直しか。言った形が、取り消す形と同じか、その一部（語の並びで見る）
+    static func retracted(_ original: String, by list: [String]) -> Bool {
+        let o = words(original)
+        guard !o.isEmpty else { return false }
+        let key = " " + o.joined(separator: " ") + " "
+        return list.contains { (" " + words($0).joined(separator: " ") + " ").contains(key) }
     }
 
     /// 説明した形（suggestion）が、修正版にそのままの並びで出てこない直し。
@@ -254,16 +297,23 @@ public enum Audit {
             guard !from.isEmpty, !to.isEmpty, from != to else { return nil }
             return Patch(from: from, to: to)
         }
-        return Result(patches: patches, fixes: Array(fixes.prefix(maxFixes)))
+        let retract = ((d["retract"] as? [Any]) ?? []).map { Logic.asText($0) }.filter { !words($0).isEmpty }
+        return Result(patches: patches, fixes: Array(fixes.prefix(maxFixes)), retract: retract)
     }
 
     /// 点検の返事を添削に足す。
     /// - 直しは「ほかに直したところ」の後ろに足し、重なりを外す
+    /// - "retract" に当たる直し（聞き違いを誤りとして説明したもの）は外す
     /// - 修正版の差し替えは、from が修正版にちょうど 1 回出てくるものだけ当てる。
     ///   大きく削る差し替え（to の語数が from の半分未満で 4 語以上減る）は当てない（要約させない）
     public static func merge(_ fb: Feedback, _ r: Result) -> Feedback {
         var out = fb
-        let tidy = Logic.tidyFixes(fb.issues, fb.moreFixes + r.fixes)
+        // 聞き違いだった直しを先に外す（直すべし・ほかに直したところ・今回足す分のどれからも）
+        if !r.retract.isEmpty {
+            out.issues = fb.issues.filter { !retracted($0.original ?? "", by: r.retract) }
+        }
+        let more = (fb.moreFixes + r.fixes).filter { !retracted($0.original, by: r.retract) }
+        let tidy = Logic.tidyFixes(out.issues, more)
         out.moreFixes = tidy.fixes
         var text = fb.correctedText
         for p in r.patches {

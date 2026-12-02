@@ -228,6 +228,9 @@ public enum Talk {
 - 程度や範囲を表す語（a bit、a little、some、part of、maybe、almost、about など）は、直すときに強めたり落としたりしない。
 - 前後で食い違う言い方（a couple of minutes の直後に five minutes、「正確に言うと」の specifically と「だいたい」の give or take を並べる、など）は "corrected" にそのまま残さず、言いたかった方に合わせて直す。
 - つなぎの語の向きが食い違う文（even though と but を両方使う、「短いけど十分」の逆接なのに that's why でつなぐ、など）は "corrected" に残さず、言いたかった向きの 1 語にそろえる。
+- 意味の取りにくい文を、別の意味の決まり文句に置き換えない（「今日の会話はどうだった？」のつもりの how about this conversation を how are things on your end? にしない）。前後の流れからいちばんありそうな意味を取り、その意味のままの自然な形にする。
+- 学習者が「そうは言っていない」と聞き取りを訂正したとき（I didn't say "X". I said "Y".）は、X を学習者の誤りとして扱わない。"fixes" に X を入れず、Y に誤りがあればそれだけを直す。トラさんは "help" で聞き違いを一言わびてよい。
+- "heard" が文として成り立たず、音の似た別の文（How about ...? と Have ...? など）がありそうなときは、言い淀み（"stuck"）と決めつけて中身を推測する前に、\(native) が "Sorry, did you say ...?" と聞き返す。
 - 学習者が「ぴったりの語があるのに思い出せない」と言ったところ（there is a proper word but I can't think of it、buffer time or... など）は、"corrected" でその語（例: lag、latency）を使い、「思い出せない」の一文は残さず、その語を "fixes" に入れる。
 - 言い切れていない文（if 〜 だけで終わった、など）は、言いたかった続きを補って残す。if を消して別の意味の文（「〜すれば伸びると思う」を「〜を足せると思う」に）にしない。
 - 書き終えたら、"fixes" の "suggestion" が 1 件ずつ "corrected" の中にそのままの形で入っているか確かめる。入っていなければ "suggestion" を "corrected" に書いた形に書き換える（if it had a function と説明して "corrected" は a real-time communication feature、のような食い違いを残さない）。

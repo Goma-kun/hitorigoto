@@ -62,6 +62,27 @@ Last night, as I said, I couldn't find it, but today I stopped by another superm
         XCTAssertTrue(msg.contains("- I strongly notice that value → I really feel the value"))
     }
 
+    // 学習者が「そうは言っていない」と訂正した聞き取りは、誤りの一覧から外す（作った例）
+    func testMisheardIsRetracted() {
+        let said = "Have reading? Do you like the beach? Oh, I didn't say \"Have reading?\", I just said, \"How about Kim?\" And I don't said that either."
+        XCTAssertEqual(Audit.misheard(said: said), ["Have reading?"])
+        XCTAssertEqual(Audit.misheard(said: "I didn't say anything about it."), [])
+        let fb = Feedback(correctedText: "Have you read it? Do you like the beach?",
+                          issues: [Issue(type: "grammar", original: "Have reading?", suggestion: "Have you read it?", reason: "r"),
+                                   Issue(type: "grammar", original: "I don't said", suggestion: "I didn't say", reason: "r")],
+                          moreFixes: [Fix(original: "reading", suggestion: "read it", note: "n")])
+        XCTAssertTrue(Audit.userMessage(said: said, feedback: fb).contains("- Have reading?"))
+        let r = Audit.parse("""
+        {"answers": [], "more_fixes": [{"original": "How about Kim?", "suggestion": "How about you, Kim?", "note": "n"}],
+         "corrected_patches": [{"from": "Have you read it?", "to": "How about you, Kim?"}], "retract": ["Have reading?"]}
+        """)!
+        XCTAssertEqual(r.retract, ["Have reading?"])
+        let out = Audit.merge(fb, r)
+        XCTAssertEqual(out.issues.map { $0.original ?? "" }, ["I don't said"])
+        XCTAssertEqual(out.moreFixes.map(\.original), ["How about Kim?"])
+        XCTAssertEqual(out.correctedText, "How about you, Kim? Do you like the beach?")
+    }
+
     func testParseAndMerge() {
         let raw = """
         {"corrected_patches": [

@@ -218,9 +218,11 @@ final class AppModel: ObservableObject {
             return
         }
         markAudit(sessionId, done: true)
-        guard !out.moreFixes.isEmpty || out.correctedText != fb.correctedText,
+        guard !out.moreFixes.isEmpty || out.correctedText != fb.correctedText || out.issues.count != fb.issues.count,
               let i = snapshot.sessions.firstIndex(where: { $0.id == sessionId }) else { return }
         if !out.moreFixes.isEmpty { snapshot.sessions[i].moreFixes = out.moreFixes }
+        // 聞き違いを誤りとして載せた直しは、点検が外す（数が減ったときだけ書き戻す）
+        if out.issues.count < fb.issues.count { snapshot.sessions[i].issues = out.issues }
         snapshot.sessions[i].correctedText = out.correctedText
         if latestSession?.id == sessionId { latestSession = snapshot.sessions[i] }
         save()

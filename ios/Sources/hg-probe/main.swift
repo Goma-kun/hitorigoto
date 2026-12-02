@@ -515,11 +515,15 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "audit" {
     Task {
         let before = Audit.uncovered(said: said, feedback: fb)
         let t0 = Date()
-        let out = await client.audited(fb, said: said, language: .enUS, explanation: .ja)
+        let tried = await client.auditTry(fb, said: said, language: .enUS, explanation: .ja)
+        if tried == nil { print("NG: 点検の返事が取れなかった（通信か、返事の形）") }
+        let out = tried ?? fb
         print(String(format: "%.1f 秒・説明の無い書き換え %d → %d・ほかの直し %d → %d 件", Date().timeIntervalSince(t0),
                      before.count, Audit.uncovered(said: said, feedback: out).count, fb.moreFixes.count, out.moreFixes.count))
         print("\n【修正版】\n\(out.correctedText)\n\n【足した直し】")
         for f in out.moreFixes { print("・\(f.original) → \(f.suggestion)\n   \(f.note)") }
+        let gone = fb.issues.filter { i in !out.issues.contains(i) }
+        if !gone.isEmpty { print("\n【取り消した直し（聞き違い）】"); for i in gone { print("・\(i.original ?? "") → \(i.suggestion)") } }
         sem.signal()
     }
     sem.wait()

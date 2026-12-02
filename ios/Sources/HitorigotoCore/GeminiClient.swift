@@ -187,7 +187,9 @@ public struct GeminiClient: Sendable {
             "contents": [["role": "user", "parts": [["text": Audit.userMessage(said: said, feedback: fb)]]]],
             "generationConfig": ["thinkingConfig": ["thinkingLevel": Audit.thinking], "responseMimeType": "application/json"],
             "tools": [],
-        ], relayPath: "v1/talk"), let r = Audit.parse(raw) else { return nil }
+        ], relayPath: "v1/talk"), var r = Audit.parse(raw) else { return nil }
+        // 学習者が「そうは言っていない」と言った聞き取りは、返事に無くても機械で取り消す
+        for w in Audit.misheard(said: said) where !r.retract.contains(w) { r.retract.append(w) }
         return Audit.merge(fb, r)
     }
 
