@@ -436,16 +436,18 @@ struct QuizCard: View {
 
     var body: some View {
         let n = Quiz.dueToday(model.snapshot.phrases, today: model.today).count
-        // シートはカードの外に付ける（最後の 1 問に答えて 0 問になった瞬間に、終わりの画面ごと閉じないように）
+        // 解いている間はカードを消さない。中身が空の Group に付けたシートは土台ごと無くなり、
+        // 最後の 1 問に答えて 0 問になった瞬間に「おしまい」の画面が一瞬だけ出て勝手に閉じていた（2026-12-03 本人の指摘）
         Group {
-          if n > 0 {
+          if n > 0 || quizzing {
             Card {
                 HStack(spacing: 12) {
                     Image(systemName: "brain.head.profile").font(.title2).foregroundStyle(Theme.accent)
                         .frame(width: 44, height: 44).background(Theme.accentBg, in: Circle())
                     VStack(alignment: .leading, spacing: 2) {
                         Text("覚えてますか？").font(.callout.weight(.bold)).foregroundStyle(Theme.text)
-                        Text(String(localized: "今日の問題 \(n) 問（言えたら間をあけて、言えなかったら明日また出ます）"))
+                        Text(n > 0 ? String(localized: "今日の問題 \(n) 問（言えたら間をあけて、言えなかったら明日また出ます）")
+                                   : String(localized: "今日の分はおしまいです"))
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                     Spacer(minLength: 4)
@@ -455,6 +457,7 @@ struct QuizCard: View {
             // 右のボタンだけでなく、カードのどこを押しても開く（2026-12-02）
             .contentShape(Rectangle())
             .onTapGesture { quizzing = true }
+            .onAppear { if DevHooks.quizRun, !quizzing { quizzing = true } }
           }
         }
         .sheet(isPresented: $quizzing) { FlashSheet().environmentObject(model) }

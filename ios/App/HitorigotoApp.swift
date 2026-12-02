@@ -183,6 +183,16 @@ enum DevHooks {
         #endif
     }
 
+    /// -HGQuizRun 1 話す画面の入口カードから「覚えてますか？」を開き、全問を自動で「言えた」にする
+    /// （最後の 1 問のあとに「おしまい」の画面が残るかの確かめ用）
+    static var quizRun: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "HGQuizRun")
+        #else
+        return false
+        #endif
+    }
+
     static func apply() {
         #if DEBUG
         let d = UserDefaults.standard

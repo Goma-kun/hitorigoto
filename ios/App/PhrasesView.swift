@@ -376,7 +376,8 @@ struct FlashSheet: View {
                         Text("おしまい。言えた \(ok)・言えなかった \(ng)").font(.headline).foregroundStyle(Theme.text)
                         Text("言えなかったものは明日、言えたものは間をあけてまた出ます").font(.caption).foregroundStyle(Theme.muted)
                     }
-                    Button("閉じる") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.accent)
+                    Button { dismiss() } label: { Text("閉じる").frame(maxWidth: .infinity) }
+                        .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.accent)
                 } else {
                     let c = cards[i]
                     Text("\(i + 1) / \(cards.count)").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
@@ -474,7 +475,7 @@ struct FlashSheet: View {
             .background(Theme.bg)
             .navigationTitle("覚えてますか？").compactNavigationTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("やめる") { dismiss() } } }
-            .onAppear { if !started { start(all: false); if DevHooks.openFlash { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { open = true } } } }
+            .onAppear { if !started { start(all: false); if DevHooks.openFlash { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { open = true } }; if DevHooks.quizRun { autoRun() } } }
             .sheet(item: $explainFor) { src in
                 ExplainSheet(sessionId: src.sessionId, topic: src.topic, firstAsk: .alternatives).environmentObject(model)
             }
@@ -496,6 +497,18 @@ struct FlashSheet: View {
             .padding(20)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    }
+
+    /// 確かめ用（-HGQuizRun）：1 問ずつ答えを開いて「言えた」を押していく
+    private func autoRun() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            guard i < cards.count else { return }
+            open = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                guard i < cards.count else { return }
+                answer(true); autoRun()
+            }
+        }
     }
 
     private func answer(_ good: Bool) {
