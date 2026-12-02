@@ -429,13 +429,20 @@ struct FlashSheet: View {
                             Text("声に出して言ってみてから、答えを見てください").font(.caption).foregroundStyle(Theme.faint)
                         }
                     }
+                    // 問題のカードを押しても答えが開く（2026-12-02 本人の指摘「正確に押さないと進めない」）
+                    .contentShape(Rectangle())
+                    .onTapGesture { if !open { open = true } }
+                    // ボタンは文字のまわりだけでなく、横いっぱいを押せる大きさにする
                     if open {
                         HStack(spacing: 8) {
-                            Button("言えた") { answer(true) }.buttonStyle(.borderedProminent).tint(Theme.good).frame(maxWidth: .infinity)
-                            Button("言えなかった") { answer(false) }.buttonStyle(.borderedProminent).tint(Theme.bad).frame(maxWidth: .infinity)
+                            Button { answer(true) } label: { Text("言えた").frame(maxWidth: .infinity) }
+                                .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.good)
+                            Button { answer(false) } label: { Text("言えなかった").frame(maxWidth: .infinity) }
+                                .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.bad)
                         }
                     } else {
-                        Button("答えを見る") { open = true }.buttonStyle(.borderedProminent).tint(Theme.accent).frame(maxWidth: .infinity)
+                        Button { open = true } label: { Text("答えを見る").frame(maxWidth: .infinity) }
+                            .buttonStyle(.borderedProminent).controlSize(.large).tint(Theme.accent)
                     }
                 }
                 Spacer()

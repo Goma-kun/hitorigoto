@@ -20,6 +20,9 @@ struct ExamCard: View {
                     .disabled(model.phase == .recording || model.phase == .reviewing)
             }
         }
+        // 右のボタンだけでなく、カードのどこを押しても開く（2026-12-02）
+        .contentShape(Rectangle())
+        .onTapGesture { if model.phase != .recording && model.phase != .reviewing { open = true } }
         .sheet(isPresented: $open) { ExamSheet(exam: ExamModel(app: model)).environmentObject(model) }
         .onAppear { if DevHooks.openExam { open = true } }
     }

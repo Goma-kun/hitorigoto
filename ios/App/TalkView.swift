@@ -20,6 +20,9 @@ struct TalkCard: View {
                     .disabled(model.phase == .recording || model.phase == .reviewing)
             }
         }
+        // 右のボタンだけでなく、カードのどこを押しても開く（2026-12-02 本人の指摘「正確に押さないと進めない」）
+        .contentShape(Rectangle())
+        .onTapGesture { if model.phase != .recording && model.phase != .reviewing { open = true } }
         .sheet(isPresented: $open) { TalkSheet(talk: TalkModel(app: model)).environmentObject(model) }
         .onAppear { if DevHooks.openTalk { open = true } }
     }

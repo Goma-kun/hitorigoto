@@ -452,6 +452,9 @@ struct QuizCard: View {
                     Button("解く") { quizzing = true }.buttonStyle(.borderedProminent).tint(Theme.accent)
                 }
             }
+            // 右のボタンだけでなく、カードのどこを押しても開く（2026-12-02）
+            .contentShape(Rectangle())
+            .onTapGesture { quizzing = true }
           }
         }
         .sheet(isPresented: $quizzing) { FlashSheet().environmentObject(model) }
