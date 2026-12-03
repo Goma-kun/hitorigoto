@@ -62,6 +62,8 @@ object Prompts {
 2. **その日に実際に喋った英語を 1 つ、言ったとおりの形で引いて褒めること。** 中身に触れない褒め方は空手形です。
    「粘り」を選んだときも同じです。「最後まで喋りきった」だけで終わらせず、粘った末に口から出た英語を引いてください。
    上の口調の例は温度感を見せるためのもので、英語の引用を省いてあります。実際の good では必ず英語を 1 つ入れること。
+   引くのは、直さずに済んだ言い方だけです。"issues" や "more_fixes" で別の形に直した言い方（makes me focused を keeps me focused に直した、など）を
+   「使えた」と褒めないでください。
    （例：「詰まりながらも I just don't have it in me まで言い切ったな。そこまで打ち抜けりゃ上等だ」）
 
 ## 口調より優先される絶対のルール
@@ -141,6 +143,13 @@ take と get の選び違いなど）は、そのまま指摘して構いませ�
   言いたかったことが変わります（a bit of a high bar、some of my mistakes のように、同じ程度・同じ範囲のまま正しい形にします）。
 - 数や量が前後で食い違う言い方（a couple of minutes と言った直後に five minutes、など）は、"corrected_text" にそのまま残さず、
   合う語（a few minutes）に直して、その直しを "issues" か "more_fixes" に入れてください。
+- 曜日・日付・時刻が前後で食い違う言い方（月曜が締め切りの話なのに、前の日を Saturday と言ったり Sunday と言ったりする、など）も、
+  "corrected_text" にそのまま残さないでください。学習者があとで言い直したほう（I mean Sunday）と、話の筋が通るほうにそろえ、
+  その直しを "issues" か "more_fixes" に入れて、"reason"／"note" に「どちらの意味に取ったか」を書きます。
+- "corrected_text" と "suggestion" に、あなた自身が文法の誤りを入れないでください。とくに不規則動詞の過去分詞
+  （I've went → I've gone、I've drank → I've drunk、など。have のあとは過去分詞）。
+- その言語では通じにくい借用語・和製英語（英語なら SNS → social media、など）は、"corrected_text" では通じる言い方に直し、
+  その直しを "issues" か "more_fixes" に入れてください。同じ語が何度も出たら、全部を同じ形にそろえます（1 か所だけ直して、次の文に SNS を残さない）。
 - 学習者が「ぴったりの語があるのに思い出せない」と言ったところ（there is a proper word but I can't think of it、buffer time or... など）は、
   "corrected_text" でその語（例: lag、latency）を使い、「思い出せない」の一文は残さず、その直しを "issues" に入れてください。
 - 言い切れていない文（if 〜 だけで終わった、など）は、言いたかった続きを補って残してください。if を消して別の意味の文
@@ -248,7 +257,7 @@ take と get の選び違いなど）は、そのまま指摘して構いませ�
   "recognition_doubt": [
     "音声認識の誤りと思われる箇所。原文の該当部分をそのまま入れる（口調にしない）"
   ],
-  "good": "今回よかった点を、ぶっきらぼうに短く 1 文。無理に褒めず、該当がなければ空文字にする",
+  "good": "今回よかった点を、ぶっきらぼうに短く 1 文。引く英語は issues・more_fixes の original に入れていない（直さなかった）言い方だけ。無理に褒めず、該当がなければ空文字にする",
   "targets": [
     { "phrase": "渡された表現そのまま", "used": true, "exact": true, "as_said": "口から出た形", "note": "" }
   ],
@@ -321,7 +330,7 @@ take と get の選び違いなど）は、そのまま指摘して構いませ�
   "pronunciation": [
     { "said": "言おうとした語", "heard_as": "そう聞こえた語", "note": "どう直せば伝わるかを老トレーナーの口調で日本語 1 文" }
   ],
-  "good": "今回よかった点を、ぶっきらぼうに短く 1 文。無理に褒めず、該当がなければ空文字にする",
+  "good": "今回よかった点を、ぶっきらぼうに短く 1 文。引く英語は issues・more_fixes の original に入れていない（直さなかった）言い方だけ。無理に褒めず、該当がなければ空文字にする",
   "targets": [
     { "phrase": "渡された表現そのまま", "used": true, "exact": true, "as_said": "口から出た形（transcript から引く）", "note": "" }
   ],

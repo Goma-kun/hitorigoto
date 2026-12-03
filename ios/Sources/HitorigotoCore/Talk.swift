@@ -385,7 +385,7 @@ public enum Talk {
             lines.append("学習者が「なんて言えばいい？」とトラさんに頼みました。\(native) の直前の発言に対して、学習者が言えそうなことを **2 つ**、\(mother)の意味（\"said\"）と\(lang)の言い方（\"ways\" は 1 つずつ）で \"asks\" に入れてください。短くて言える長さに。")
             lines.append("\"help\" にはトラさんの一言（「こう言ってみな」程度）。\"heard\"・\"corrected\"・\"reply\"・\"reply_sub\"・\"good\" は空、\"fixes\" は空配列にしてください。")
         case .close:
-            lines.append("学習者が会話を終えます。\(native) は短い別れの一言を \"reply\" に（質問はしない）。トラさんは \"good\" に、今日の会話で学習者が実際に\(lang)で言えたことを 1 つ引いて、短く褒める一言を\(mother)で書いてください（口調はトラさん・2 文まで）。")
+            lines.append("学習者が会話を終えます。\(native) は短い別れの一言を \"reply\" に（質問はしない）。トラさんは \"good\" に、今日の会話で学習者が実際に\(lang)で言えたことを 1 つ引いて、短く褒める一言を\(mother)で書いてください（口調はトラさん・2 文まで）。引くのは直さずに済んだ言い方だけにし、\"fixes\" で別の形に直した言い方（makes me focused → keeps me focused など）を「使えた」と褒めないでください。")
             lines.append("\"heard\"・\"corrected\"・\"help\" は空、\"asks\"・\"fixes\" は空配列にしてください。")
         }
         return lines.joined(separator: "\n")
