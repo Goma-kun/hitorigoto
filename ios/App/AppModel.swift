@@ -529,6 +529,28 @@ final class AppModel: ObservableObject {
     }
     #endif
 
+    // MARK: - 同じテーマで話し直す（2026-12-03 本人の要望「履歴から選んで、もう一度同じテーマで話すと復習になる」）
+
+    /// 話し直す元の記録。入っている間、話すタブに前回の話と直しを出し、次の録音を「話し直し」として残す
+    @Published private(set) var retake: Session?
+
+    /// 履歴（か、いま出ている結果）の記録と同じテーマで話し直す準備をする。録音は本人が丸いボタンで始める
+    func beginRetake(_ s: Session) {
+        guard phase == .idle || phase == .result else { return }
+        retake = s
+        errorMessage = nil
+        latest = nil; latestJudged = []
+        phase = .idle
+    }
+
+    func cancelRetake() { retake = nil }
+
+    /// 話し直しの相手になった元の記録（畳まれていても直しは残っている）
+    func retakeSource(of s: Session) -> Session? {
+        guard let id = s.retakeOf else { return nil }
+        return snapshot.sessions.first { $0.id == id }
+    }
+
     // MARK: - 録音と添削
 
     func startRecording() async {
@@ -644,6 +666,7 @@ final class AppModel: ObservableObject {
             fb.asks = PhraseLogic.dropEchoedAsks(fb.asks, cards: targetCards)
             if !fb.asks.isEmpty { session.asks = fb.asks }
             if !fb.moreFixes.isEmpty { session.moreFixes = fb.moreFixes }
+            if let r = retake { session.retakeOf = r.id }
 
             var judged: [Judged] = []
             if !targetCards.isEmpty {
@@ -660,6 +683,7 @@ final class AppModel: ObservableObject {
             // ここで初めて録音を手放す
             p.discard()
             pending = nil
+            retake = nil
             latest = fb
             latestJudged = judged
             latestSession = session

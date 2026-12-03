@@ -20,6 +20,8 @@ struct HitorigotoApp: App {
                     let d = UserDefaults.standard
                     if d.object(forKey: "HGShotTab") != nil { tab = d.integer(forKey: "HGShotTab") }
                     if d.string(forKey: "HGShot") == "result" { model.showLatestSessionAsResult() }
+                    // -HGRetake 1 で、いちばん新しい記録を「同じテーマでもう一度話す」にした状態から開く
+                    if d.bool(forKey: "HGRetake"), let s = model.snapshot.sessions.first(where: { $0.folded != true }) { model.beginRetake(s) }
                     // 字幕の検証用: -HGAutoStart 1 で起動と同時に録音を始める（Mac で合成音声を流して試すため）
                     if d.bool(forKey: "HGAutoStart") { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); await model.startRecording() } }
                 }
@@ -76,7 +78,7 @@ struct RootTabs: View {
             Group {
                 switch tab {
                 case 1: PhrasesView()
-                case 2: HistoryView()
+                case 2: HistoryView(goSpeak: { tab = 0 })
                 case 3: SettingsView()
                 default: SpeakView(goPhrases: { tab = 1 })
                 }
@@ -93,7 +95,7 @@ struct RootTabs: View {
                 .tabItem { Label("表現", systemImage: "books.vertical.fill") }.tag(1)
                 // 共有シートで受け取ったスクショがあれば数を出す（開くと表現タブの上に「表現にする」が出る）
                 .badge(model.inboxCount)
-            HistoryView()
+            HistoryView(goSpeak: { tab = 0 })
                 .tabItem { Label("履歴", systemImage: "clock.fill") }.tag(2)
             SettingsView()
                 .tabItem { Label("設定", systemImage: "gearshape.fill") }.tag(3)

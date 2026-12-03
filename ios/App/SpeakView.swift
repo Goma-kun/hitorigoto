@@ -17,7 +17,10 @@ struct SpeakView: View {
                     if model.phase != .idle { FlowStrip(stage: stage) }
                     switch model.phase {
                     case .idle: idleBody
-                    case .recording: RecordingBody(recorder: model.recorder)
+                    case .recording:
+                        RecordingBody(recorder: model.recorder)
+                        // 話し直しの間は、前回の直しを見ながら話せるようにする
+                        if let r = model.retake { RetakeCard(session: r, recording: true) }
                     case .reviewing: reviewingBody
                     case .result: resultBody
                     }
@@ -70,14 +73,19 @@ struct SpeakView: View {
             if let why = model.reviewBlocker {
                 Card { Text(why).font(.callout).foregroundStyle(Theme.text) }
             }
-            // 文章で説明する代わりに、挨拶と 3 つの絵で流れを見せる（2026-10-04 本人要望「ぱっと見て直感的に」）
-            Welcome()
-            // 三人で話す（ネイティブ役＋トラさん＋自分）。独り言と並ぶもう一つの入口（2026-10-28）
-            TalkCard()
-            // 英検 1 級 2 次の練習（2026-10-30）。英検は日本の試験なので、英語を話す・説明が日本語の設定のときだけ
-            if model.targetLanguage.locale.hasPrefix("en"), TargetLanguage.explanation == .ja { ExamCard() }
-            QuizCard()
-            CandidatesCard()
+            if let r = model.retake {
+                // 話し直しの準備中は、ほかの入口を引っ込めて前回の話と直しだけを見せる
+                RetakeCard(session: r)
+            } else {
+                // 文章で説明する代わりに、挨拶と 3 つの絵で流れを見せる（2026-10-04 本人要望「ぱっと見て直感的に」）
+                Welcome()
+                // 三人で話す（ネイティブ役＋トラさん＋自分）。独り言と並ぶもう一つの入口（2026-10-28）
+                TalkCard()
+                // 英検 1 級 2 次の練習（2026-10-30）。英検は日本の試験なので、英語を話す・説明が日本語の設定のときだけ
+                if model.targetLanguage.locale.hasPrefix("en"), TargetLanguage.explanation == .ja { ExamCard() }
+                QuizCard()
+                CandidatesCard()
+            }
             TodayCard(goPhrases: goPhrases)
             let recurring = Logic.topRecurring(model.snapshot.recurring, limit: 3)
             if !recurring.isEmpty {
@@ -111,6 +119,14 @@ struct SpeakView: View {
             // 結果を丸ごと持ち出す（チャットに貼って台本にする型）。履歴の「コピー（指摘つき）」と同じ本文
             CopyButton(text: Logic.buildSessionText(model.latestSession ?? Session(id: ""), labels: SessionCard.labels),
                        label: String(localized: "📋 結果をまとめてコピー（指摘つき）"))
+            if let s = model.latestSession, !(s.correctedText ?? s.transcript ?? "").isEmpty {
+                // 直しを見た直後が、いちばん言い直しやすい
+                Button { model.beginRetake(s) } label: {
+                    Label("同じテーマでもう一度話す", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).tint(Theme.accent)
+            }
+            if let s = model.latestSession, let prev = model.retakeSource(of: s) { RetakeResultCard(previous: prev, current: s) }
             if !model.latestJudged.isEmpty { TodayResultCard(judged: model.latestJudged) }
             Card(title: String(localized: "直すべし")) {
                 if fb.issues.isEmpty {
@@ -301,6 +317,74 @@ struct SpeakView: View {
         case .recording: return String(localized: "話し終えたら、もう一度押してください")
         case .reviewing: return String(localized: "音声を Gemini に送っています")
         default: return String(localized: "押して、\(model.targetLanguage.name)で話すだけ")
+        }
+    }
+}
+
+/// 同じテーマで話し直す準備（履歴 →「同じテーマでもう一度話す」）。
+/// 前回の話と直しを見せる。録音は下の丸いボタンで本人が始める。録音中は直しだけを出す
+struct RetakeCard: View {
+    @EnvironmentObject var model: AppModel
+    let session: Session
+    var recording = false
+    @State private var expanded = false
+
+    var body: some View {
+        let points = Retake.points(of: session)
+        Card(title: recording ? String(localized: "前回の直し（今回はこう言う）") : String(localized: "もう一度話す（\(SessionCard.dateLabel(session.id)) の話）")) {
+            if !recording {
+                let text = session.correctedText ?? session.transcript ?? ""
+                Text("前回の話（直したあとの形）").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                Text(text).font(.callout).foregroundStyle(Theme.text).lineLimit(expanded ? nil : 4)
+                if text.count > 120 {
+                    Button(expanded ? String(localized: "たたむ") : String(localized: "全文")) { expanded.toggle() }
+                        .buttonStyle(.bordered).controlSize(.small).tint(Theme.accent)
+                }
+                if !points.isEmpty {
+                    Text("前回の直し（今回はこう言う）").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
+                }
+            }
+            ForEach(points) { p in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.to).font(.callout.weight(.bold)).foregroundStyle(Theme.good)
+                    if !p.from.isEmpty { Text(p.from).font(.caption).strikethrough(p.from.unicodeScalars.allSatisfy { $0.value < 0x3000 }).foregroundStyle(Theme.muted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !recording {
+                Note(text: String(localized: "同じ話を、もう一度自分の言葉で話します。下の「開始」で録音が始まり、終わると前回の直しを言えたかが出ます。"))
+                Button("やめる") { model.cancelRetake() }
+                    .buttonStyle(.bordered).controlSize(.small).tint(Theme.muted)
+            }
+        }
+    }
+}
+
+/// 話し直しの結果。前回の直しのうち、今回の話に出てきたものに印を付ける
+struct RetakeResultCard: View {
+    @EnvironmentObject var model: AppModel
+    let previous: Session
+    let current: Session
+
+    var body: some View {
+        let items = Retake.compare(previous: previous, text: current.transcript ?? "")
+        let said = items.filter(\.said).count
+        Card(title: String(localized: "前回（\(SessionCard.dateLabel(previous.id))）とくらべる")) {
+            Text(String(localized: "指摘　前回 \(previous.issues.count) 件 → 今回 \(current.issues.count) 件"))
+                .font(.callout.weight(.bold)).foregroundStyle(Theme.text)
+            if !items.isEmpty {
+                Text(String(localized: "前回の直し \(items.count) 個のうち、\(said) 個を今回は言えました"))
+                    .font(.callout).foregroundStyle(said > 0 ? Theme.good : Theme.muted)
+                ForEach(items) { it in
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: it.said ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(it.said ? Theme.good : Theme.faint)
+                        Text(it.to).font(.callout).foregroundStyle(it.said ? Theme.text : Theme.muted)
+                        Spacer(minLength: 0)
+                    }
+                }
+                Note(text: String(localized: "印は、直した形と同じ言い方が今回の話に出たかどうかです。別の言い方で言えたときは付きません。"))
+            }
         }
     }
 }

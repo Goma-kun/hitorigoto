@@ -3,6 +3,8 @@ import SwiftUI
 /// 履歴タブ。拡張機能の履歴パネルと同じ（繰り返し → セッションのカード）
 struct HistoryView: View {
     @EnvironmentObject var model: AppModel
+    /// 「同じテーマでもう一度話す」を押したあと、話すタブへ移る
+    var goSpeak: () -> Void = {}
     /// 検索の文字。空白区切りで全部の語を含む記録だけ出す（本人要望 2026-10-12）
     @State private var query = ""
     @FocusState private var searching: Bool
@@ -56,7 +58,7 @@ struct HistoryView: View {
                     }
                     LazyVStack(spacing: 8) {
                         // 検索中は見つかった記録を開いた状態で出す（4 行に畳むと該当箇所が見えない）
-                        ForEach(shown, id: \.id) { s in SessionCard(session: s, words: words).id("\(s.id)-\(words.isEmpty)") }
+                        ForEach(shown, id: \.id) { s in SessionCard(session: s, words: words, onRetake: goSpeak).id("\(s.id)-\(words.isEmpty)") }
                     }
                 }
                 .textSelection(.enabled)
@@ -74,11 +76,14 @@ struct SessionCard: View {
     let session: Session
     /// 検索中の語。空でなければ、見つかった箇所を蛍光ペンの色で塗る（本人要望 2026-10-13）
     var words: [String] = []
+    /// 「同じテーマでもう一度話す」を押したあとに呼ぶ（話すタブへ移る）
+    var onRetake: () -> Void = {}
     @State private var expanded: Bool
 
-    init(session: Session, words: [String] = []) {
+    init(session: Session, words: [String] = [], onRetake: @escaping () -> Void = {}) {
         self.session = session
         self.words = words
+        self.onRetake = onRetake
         // 検索中は開いた状態で出す（4 行に畳むと該当箇所が見えない）
         _expanded = State(initialValue: !words.isEmpty)
     }
@@ -90,6 +95,7 @@ struct SessionCard: View {
             HStack(spacing: 6) {
                 Text("\(dateLabel)　指摘 \(session.issues.count) 件").font(.caption.weight(.bold)).foregroundStyle(Theme.faint)
                 if session.talk != nil { Tag(text: String(localized: "三人で話す"), fg: Theme.info, bg: Theme.info.opacity(0.15)) }
+                if session.retakeOf != nil { Tag(text: String(localized: "話し直し"), fg: Theme.accent, bg: Theme.accentBg) }
                 Spacer(minLength: 8)
                 // 上にもコピー。長い記録はカードの下まで送らないと押せなかった（2026-11-10 本人指摘）
                 if session.folded != true { copyButton.fixedSize() }
@@ -178,6 +184,17 @@ struct SessionCard: View {
                         Text(hl("\(Mark.symbol(x.r)) \(x.phrase)" + ((!x.as.isEmpty && x.r != "hit") ? "（\(x.as)）" : ""))).font(.caption).foregroundStyle(Theme.text)
                     }
                 }
+                if !(session.correctedText ?? session.transcript ?? "").isEmpty {
+                    // 復習の入口。話すタブに前回の話と直しを出してから、自分で録音を始める（2026-12-03 本人の要望）
+                    Button {
+                        model.beginRetake(session)
+                        onRetake()
+                    } label: {
+                        Label("同じテーマでもう一度話す", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered).tint(Theme.accent)
+                    .disabled(model.phase == .recording || model.phase == .reviewing || model.pending != nil)
+                }
             }
             copyButton
         }
@@ -208,8 +225,10 @@ struct SessionCard: View {
         return out
     }
 
-    private var dateLabel: String {
-        guard let d = ISO8601DateFormatter.withMillis.date(from: session.id) ?? ISO8601DateFormatter().date(from: session.id) else { return session.id }
+    private var dateLabel: String { Self.dateLabel(session.id) }
+
+    static func dateLabel(_ id: String) -> String {
+        guard let d = ISO8601DateFormatter.withMillis.date(from: id) ?? ISO8601DateFormatter().date(from: id) else { return id }
         let f = DateFormatter(); f.locale = Locale(identifier: "ja_JP"); f.dateFormat = "M/d HH:mm"
         return f.string(from: d)
     }

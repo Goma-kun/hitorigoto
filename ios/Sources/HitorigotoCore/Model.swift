@@ -138,10 +138,13 @@ public struct Session: Codable, Equatable, Sendable {
     public var recap: String?
     /// アプリ版だけ: 話した英語のレベルの推定（2026-11-12 から・英語で 60 秒以上・100 語以上の回だけ）。畳んでも残す
     public var assessment: Assessment?
+    /// アプリ版だけ: 履歴の記録と同じテーマで話し直した回なら、元の記録の id（2026-12-03 から）
+    public var retakeOf: String?
 
     enum CodingKeys: String, CodingKey {
         case id, folded, transcript, asrTranscript = "asr_transcript", correctedText = "corrected_text"
         case issues, moreFixes = "more_fixes", good, pronunciation, targets, asks, engine, explains, talk, recap, assessment
+        case retakeOf = "retake_of"
     }
 
     public init(id: String, folded: Bool? = nil, transcript: String? = nil, asrTranscript: String? = nil,
@@ -171,6 +174,55 @@ public struct Session: Codable, Equatable, Sendable {
         talk = try c.decodeIfPresent([TalkLine].self, forKey: .talk)
         recap = try c.decodeIfPresent(String.self, forKey: .recap)
         assessment = try? c.decodeIfPresent(Assessment.self, forKey: .assessment)
+        retakeOf = try? c.decodeIfPresent(String.self, forKey: .retakeOf)
+    }
+}
+
+/// 同じテーマで話し直す（履歴 →「同じテーマでもう一度話す」）。
+/// 前回の直しを並べ、今回の話の中でその言い方が出たかを見る
+public enum Retake {
+    public struct Item: Equatable, Sendable, Identifiable {
+        public var id: String { from + "→" + to }
+        /// 前回言った形（日本語で言った分なら、その日本語）
+        public var from: String
+        /// 直した形
+        public var to: String
+        /// 今回の話に、直した形が出たか（points(of:) では常に false）
+        public var said: Bool
+    }
+
+    /// 前回の直し。直すべし → ほかに直したところ → 日本語で言った分 の順。同じ直しは 1 回だけ
+    public static func points(of s: Session, limit: Int = 12) -> [Item] {
+        var out: [Item] = []
+        var seen = Set<String>()
+        func add(_ from: String, _ to: String) {
+            let t = to.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, seen.insert(t.lowercased()).inserted else { return }
+            out.append(Item(from: from.trimmingCharacters(in: .whitespacesAndNewlines), to: t, said: false))
+        }
+        for i in s.issues { add(i.original ?? "", i.suggestion) }
+        for f in s.moreFixes ?? [] { add(f.original, f.suggestion) }
+        for a in s.asks ?? [] { if let w = a.ways.first { add(a.said, w) } }
+        return Array(out.prefix(limit))
+    }
+
+    /// 小文字にして、語を空白 1 つでつないだ形（前後にも空白を付けて、語の途中では当たらないようにする）
+    static func plain(_ s: String) -> String {
+        let w = s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" })
+        return w.isEmpty ? "" : " " + w.joined(separator: " ") + " "
+    }
+
+    /// 今回の話（書き起こし）に、前回の直した形が出たかを付ける
+    public static func compare(previous: Session, text: String) -> [Item] {
+        points(of: previous).map { p in
+            var q = p
+            // 「in next week → next week」のように、直した形が元の形に含まれる直しは、
+            // 元の形のまま言っても当たってしまう。元の形がそのまま出ていたら、言えたことにしない
+            // （detect は go と went を同じ語として扱うので、ここは文字どおりに比べる）
+            let wrongAgain = !plain(p.from).isEmpty && plain(text).contains(plain(p.from))
+            q.said = PhraseLogic.detect(p.to, in: text).used && !wrongAgain
+            return q
+        }
     }
 }
 
