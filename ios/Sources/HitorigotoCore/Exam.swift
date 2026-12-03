@@ -403,6 +403,74 @@ JSON だけを返す。前後に説明や ``` を付けない。日本語で書�
         return r
     }
 
+    // MARK: - 結果をまとめて持ち出す
+
+    /// コピーの本文の見出し（画面の言語に合わせて App から渡す）
+    public struct CopyLabels {
+        public var title: String, topic: String, scores: String, summary: String, said: String
+        public var speech: String, examiner: String, me: String
+        public var fixes: String, model: String, phrases: String
+        public var types: [String: String]
+        public init(title: String, topic: String, scores: String, summary: String, said: String, speech: String, examiner: String, me: String,
+                    fixes: String, model: String, phrases: String, types: [String: String]) {
+            self.title = title; self.topic = topic; self.scores = scores; self.summary = summary; self.said = said
+            self.speech = speech; self.examiner = examiner; self.me = me
+            self.fixes = fixes; self.model = model; self.phrases = phrases; self.types = types
+        }
+    }
+
+    /// 採点の画面を丸ごと持ち出す本文（2026-12-03 本人の要望。チャットに貼って要約・復習の音声にする型）。
+    /// 履歴の記録には点ごとの一言・組み直したスピーチ・言い回しが残らないので、ここで全部入れる。
+    /// 話した内容は面接官の質問と交互に並べる（質問が無いと、答えだけ読んでも何の話か分からない）
+    public static func copyText(topic: String, lines: [TalkLine], result r: ExamResult, labels L: CopyLabels) -> String {
+        var out: [String] = []
+        out.append("【\(L.title)】\(r.total)/\(ExamResult.max)\n\(L.topic): \(topic)")
+        let scores = r.scores.map { s in "\(label(s.key)) \(s.score)/10" + (s.comment.isEmpty ? "" : "\n   \(s.comment)") }
+        if !scores.isEmpty { out.append("【\(L.scores)】\n\(scores.joined(separator: "\n"))") }
+        if !r.summary.isEmpty { out.append("【\(L.summary)】\n\(r.summary)") }
+        let said = lines.compactMap { l -> String? in
+            let t = l.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, l.tag != "exam_topic" else { return nil }
+            if l.who == "native" { return "\(L.examiner): \(t)" }
+            return "\(l.tag == "exam_speech" ? L.speech : L.me): \(t)"
+        }
+        if !said.isEmpty { out.append("【\(L.said)】\n\(said.joined(separator: "\n\n"))") }
+        if !r.fixes.isEmpty {
+            let fixes = r.fixes.enumerated().map { i, it -> String in
+                let head = (it.original?.isEmpty == false) ? "\(it.original!)\n   → \(it.suggestion)" : "→ \(it.suggestion)"
+                let type = L.types[it.type].map { "[\($0)] " } ?? ""
+                let reason = (it.reason?.isEmpty == false) ? "\n   \(it.reason!)" : ""
+                return "\(i + 1). \(type)\(head)\(reason)"
+            }
+            out.append("【\(L.fixes)】\n\(fixes.joined(separator: "\n\n"))")
+        }
+        if !r.model.isEmpty { out.append("【\(L.model)】\n\(r.model.trimmingCharacters(in: .whitespacesAndNewlines))") }
+        if !r.phrases.isEmpty {
+            let phrases = r.phrases.enumerated().map { i, a in "\(i + 1). \(a.said)\n   → \(a.ways.joined(separator: " / "))" }
+            out.append("【\(L.phrases)】\n\(phrases.joined(separator: "\n\n"))")
+        }
+        return out.joined(separator: "\n\n")
+    }
+
+    /// 履歴の記録が試験の練習か（トピックの行で見分ける）
+    public static func isRecord(_ s: Session) -> Bool { s.talk?.contains { $0.tag == "exam_topic" } ?? false }
+
+    /// 履歴から持ち出す本文。記録に残っているもの（点と総評・やり取り・直し・組み直したスピーチ・言い回し）を、採点の画面のコピーと同じ並びで出す。
+    /// 観点ごとの一言は記録に無いので入らない（点は good の 1 行に入っている）
+    public static func copyText(record s: Session, labels L: CopyLabels) -> String {
+        let talk = s.talk ?? []
+        var out: [String] = []
+        let topic = talk.first { $0.tag == "exam_topic" }?.text ?? ""
+        out.append([s.good ?? "", topic].filter { !$0.isEmpty }.joined(separator: "\n"))
+        var r = ExamResult()
+        r.fixes = s.issues
+        if let m = talk.first(where: { $0.tag == "exam_model" }) { r.model = m.text; r.phrases = m.asks }
+        let body = copyText(topic: "", lines: talk.filter { $0.tag != "exam_model" }, result: r, labels: L)
+        // 先頭の見出し（点とトピック）は good の行で代えるので外す
+        out.append(body.components(separatedBy: "\n\n").dropFirst().joined(separator: "\n\n"))
+        return out.filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+
     // MARK: - 記録にするとき
 
     /// 履歴に残す一言（点と総評）。会話の記録の good 欄に入れる

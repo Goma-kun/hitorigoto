@@ -75,3 +75,60 @@ final class ExamOpinionTests: XCTestCase {
         XCTAssertTrue(Exam.userMessage(.open(topic: "Pets"), history: [], level: .g2).contains("## 選んだテーマ"))
     }
 }
+
+final class ExamCopyTests: XCTestCase {
+
+    private let labels = Exam.CopyLabels(title: "英検 1 級 2 次の練習", topic: "トピック", scores: "観点ごとの点", summary: "総評", said: "話した内容",
+                                         speech: "スピーチ", examiner: "面接官", me: "自分", fixes: "直すべし", model: "組み直したスピーチ",
+                                         phrases: "次に使える言い回し", types: ["grammar": "文法"])
+
+    func testCopyTextCarriesEverythingOnTheResultScreen() {
+        var r = ExamResult()
+        r.scores = [ExamScore(key: "speech", score: 5, comment: "短い"), ExamScore(key: "interaction", score: 4, comment: ""),
+                    ExamScore(key: "grammar", score: 5, comment: ""), ExamScore(key: "pronunciation", score: 4, comment: "th")]
+        r.summary = "よくやった"
+        r.fixes = [Issue(type: "grammar", original: "he go", suggestion: "he goes", reason: "三単現")]
+        r.model = "I believe zoos should stay."
+        r.phrases = [Ask(said: "一方で", ways: ["on the other hand"])]
+        let lines = [TalkLine(who: "native", text: "Topic: Zoos", tag: "exam_topic"),
+                     TalkLine(who: "me", text: "I think zoo is good.", tag: "exam_speech"),
+                     TalkLine(who: "native", text: "Why do you think so?"),
+                     TalkLine(who: "me", text: "Because he go there.", tag: "exam_answer")]
+        let t = Exam.copyText(topic: "Should zoos be abolished?", lines: lines, result: r, labels: labels)
+        XCTAssertTrue(t.hasPrefix("【英検 1 級 2 次の練習】18/40\nトピック: Should zoos be abolished?"))
+        XCTAssertTrue(t.contains("スピーチ 5/10\n   短い"))
+        XCTAssertTrue(t.contains("【総評】\nよくやった"))
+        // 質問と答えが交互に並ぶ。トピックの行は見出しに出したので繰り返さない
+        XCTAssertTrue(t.contains("スピーチ: I think zoo is good.\n\n面接官: Why do you think so?\n\n自分: Because he go there."))
+        XCTAssertFalse(t.contains("Topic: Zoos"))
+        XCTAssertTrue(t.contains("1. [文法] he go\n   → he goes\n   三単現"))
+        XCTAssertTrue(t.contains("【組み直したスピーチ】\nI believe zoos should stay."))
+        XCTAssertTrue(t.contains("1. 一方で\n   → on the other hand"))
+    }
+
+    func testCopyTextFromHistoryRecord() {
+        let lines = [TalkLine(who: "native", text: "Topic: Zoos", tag: "exam_topic"),
+                     TalkLine(who: "me", text: "I think zoo is good.", fixes: [Issue(type: "grammar", original: "zoo is", suggestion: "zoos are", reason: "複数")], tag: "exam_speech"),
+                     TalkLine(who: "native", text: "Why?"),
+                     TalkLine(who: "me", text: "Because fun.", tag: "exam_answer"),
+                     TalkLine(who: "tora", text: "Zoos should stay.", asks: [Ask(said: "一方で", ways: ["on the other hand"])], tag: "exam_model")]
+        let s = Talk.makeSession(id: "x", lines: lines, good: "英検 1 級 2 次の練習 18/40（スピーチ 5）。よし", engine: "t")
+        XCTAssertTrue(Exam.isRecord(s))
+        let t = Exam.copyText(record: s, labels: labels)
+        XCTAssertTrue(t.hasPrefix("英検 1 級 2 次の練習 18/40（スピーチ 5）。よし\nTopic: Zoos\n\n【話した内容】\nスピーチ: I think zoo is good.\n\n面接官: Why?\n\n自分: Because fun."))
+        XCTAssertTrue(t.contains("1. [文法] zoo is\n   → zoos are\n   複数"))
+        XCTAssertTrue(t.contains("【組み直したスピーチ】\nZoos should stay."))
+        XCTAssertFalse(t.contains("tora"))
+        XCTAssertTrue(t.contains("1. 一方で\n   → on the other hand"))
+        XCTAssertFalse(Exam.isRecord(Session(id: "y")))
+    }
+
+    func testCopyTextSkipsEmptySections() {
+        var r = ExamResult()
+        r.scores = [ExamScore(key: "speech", score: 3, comment: "")]
+        let t = Exam.copyText(topic: "T", lines: [], result: r, labels: labels)
+        XCTAssertFalse(t.contains("【総評】"))
+        XCTAssertFalse(t.contains("【直すべし】"))
+        XCTAssertFalse(t.contains("【話した内容】"))
+    }
+}

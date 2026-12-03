@@ -208,8 +208,15 @@ struct SessionCard: View {
                 .buttonStyle(.bordered).controlSize(.small).disabled(true)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
-            CopyButton(text: Logic.buildSessionText(session, labels: Self.labels), label: String(localized: "📋 コピー（指摘つき）"))
+            CopyButton(text: Self.copyText(session), label: String(localized: "📋 コピー（指摘つき）"))
         }
+    }
+
+    /// 試験の練習の記録は、面接官の質問と組み直したスピーチも入れる（ふつうの本文だと自分の発言だけで、何を聞かれたか分からない）
+    static func copyText(_ s: Session) -> String {
+        guard Exam.isRecord(s) else { return Logic.buildSessionText(s, labels: labels) }
+        let speech = s.talk?.contains { $0.tag == "exam_speech" } ?? true
+        return Exam.copyText(record: s, labels: ExamSheet.copyLabels(speech ? .g1 : .gp1))
     }
 
     static let labels = Logic.Labels(corrected: String(localized: "修正版"), issues: String(localized: "直すべし"), good: String(localized: "わしが買ってやる点"), said: String(localized: "話した内容（音声から書き起こし）"),

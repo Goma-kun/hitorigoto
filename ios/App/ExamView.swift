@@ -267,6 +267,14 @@ final class ExamModel: ObservableObject {
             if !level.hasSpeech, let i = lines.firstIndex(where: { $0.tag == "exam_answer" }) { lines[i].fixes = res.fixes }
             var record = [TalkLine(who: "native", text: (level.hasSpeech ? "Topic: " : "Theme: ") + topic, tag: "exam_topic")] + lines
             if !res.model.isEmpty { record.append(TalkLine(who: "tora", text: res.model, asks: res.phrases, tag: "exam_model")) }
+            #if DEBUG
+            // -HGExamDemo result は見本の採点なので、履歴に残さない（Mac 版は本人の実データと同じ置き場を使う）
+            if UserDefaults.standard.string(forKey: "HGExamDemo") == "result" {
+                saved = Talk.makeSession(id: "demo", lines: record, good: Exam.recordGood(res, level: level), engine: "demo")
+                phase = .ended
+                return
+            }
+            #endif
             saved = app.finishTalk(lines: record, good: Exam.recordGood(res, level: level), startedAt: startedAt)
             phase = .ended
         }
@@ -355,6 +363,8 @@ final class ExamModel: ObservableObject {
         let epoch = Speaker.shared.begin()
         var client = app.naturalVoice ? app.talkClient : nil
         #if DEBUG
+        // 採点の画面だけを確かめるときは声を出さない（機械の声が本人の作業中に鳴った・2026-12-03）
+        if UserDefaults.standard.string(forKey: "HGExamDemo") == "result" { return }
         if DevHooks.fakeTalk { client = nil }
         #endif
         let rate: Float = slow ? 0.36 : 0.46
@@ -406,6 +416,14 @@ final class ExamModel: ObservableObject {
     }
 
     #if DEBUG
+    /// -HGExamDemo result（-HGFakeTalk 1 と一緒に）：録音せずに見本の返事で採点の画面まで進める（画面の確かめ用・履歴には残さない）
+    func demoResult() async {
+        guard DevHooks.fakeTalk, let t = topics.first else { return }
+        topic = t; startedAt = Date(); lines = []; notes = []; questions = 0
+        await send(.speech(topic: t), audio: nil)
+        await send(.answer(topic: t, last: true), audio: nil)
+    }
+
     /// -HGFakeTalk 1: Gemini に送らず見本の返事を返す（画面の確かめ用）
     private static func fake(_ r: Exam.Request) async -> String {
         try? await Task.sleep(nanoseconds: 700_000_000)
@@ -457,6 +475,10 @@ struct ExamSheet: View {
                 await exam.startSpeech()
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
                 exam.toggleSpeechPause()
+            }
+            .task {
+                guard UserDefaults.standard.string(forKey: "HGExamDemo") == "result", exam.phase == .choose else { return }
+                await exam.demoResult()
             }
             #endif
             .navigationTitle(String(localized: "英検 \(exam.level.label) 2 次の練習")).compactNavigationTitle()
@@ -732,6 +754,8 @@ struct ExamSheet: View {
                         Text(exam.topic).font(.caption).foregroundStyle(Theme.muted)
                         ForEach(r.scores, id: \.key) { s in scoreRow(s) }
                         Text("AI による目安です。英検の公式の点数ではありません。").font(.caption2).foregroundStyle(Theme.faint)
+                        // 上にもコピー。長い結果は下まで送らないと押せない（型は履歴・三人で話すと同じ）
+                        CopyButton(text: copyText(r), label: String(localized: "📋 結果をまとめてコピー"))
                     }
                     if !r.summary.isEmpty {
                         Card(title: String(localized: "トラさんの総評")) { Text(r.summary).font(.callout).foregroundStyle(Theme.text) }
@@ -765,6 +789,9 @@ struct ExamSheet: View {
                             }
                         }
                     }
+                    // 結果を丸ごと持ち出す（チャットに貼って要約・復習の音声にする型。2026-12-03 本人の要望）
+                    CopyButton(text: copyText(r), label: String(localized: "📋 結果をまとめてコピー"))
+                    Note(text: String(localized: "点数・やり取り・直し・組み直したスピーチをまとめてコピーします。AI のチャットに貼ると、要約や復習の音声にできます。"))
                 }
                 HStack(spacing: 10) {
                     Button { exam.again() } label: {
@@ -780,6 +807,24 @@ struct ExamSheet: View {
             }
             .padding(12)
         }
+    }
+
+    private func copyText(_ r: ExamResult) -> String {
+        Exam.copyText(topic: exam.topic, lines: exam.lines, result: r, labels: Self.copyLabels(exam.level))
+    }
+
+    /// コピーの本文の見出し。履歴のコピーでも同じものを使う
+    static func copyLabels(_ level: ExamLevel) -> Exam.CopyLabels {
+        let speech = level.hasSpeech
+        return Exam.CopyLabels(
+            title: speech ? String(localized: "英検 1 級 2 次の練習") : String(localized: "英検 \(level.label) 2 次（意見の質問）の練習"),
+            topic: speech ? String(localized: "トピック") : String(localized: "テーマ"),
+            scores: String(localized: "観点ごとの点"), summary: String(localized: "トラさんの総評"),
+            said: String(localized: "話した内容（音声から書き起こし）"),
+            speech: String(localized: "スピーチ"), examiner: String(localized: "面接官"), me: String(localized: "自分"),
+            fixes: String(localized: "直すべし"),
+            model: speech ? String(localized: "あなたの主張で組み直したスピーチ") : String(localized: "あなたの意見で組み直した答え"),
+            phrases: String(localized: "次に使える言い回し"), types: SessionCard.labels.types)
     }
 
     private func scoreRow(_ s: ExamScore) -> some View {
