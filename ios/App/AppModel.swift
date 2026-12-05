@@ -826,6 +826,18 @@ final class AppModel: ObservableObject {
         return r.added
     }
 
+    /// 自分の AI の返事から読み取った表現を入れる。言ってしまった形があれば、直しから入れた表現と同じ扱いにする
+    func addImported(_ items: [AIImport.Item]) -> Int {
+        let cards = items.compactMap {
+            PhraseLogic.makePhrase(phrase: $0.phrase, meaning: $0.meaning, kind: "phrase",
+                                   source: $0.said.isEmpty ? "manual" : "issue", today: today, note: $0.said)
+        }
+        let r = PhraseLogic.addPhrases(snapshot.phrases, cards)
+        snapshot.phrases = PhraseLogic.trim(r.list)
+        save()
+        return r.added
+    }
+
     func deletePhrase(_ id: String) {
         snapshot.phrases.removeAll { $0.id == id }
         snapshot.today?.ids.removeAll { $0 == id }

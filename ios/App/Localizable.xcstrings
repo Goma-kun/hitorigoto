@@ -3821,6 +3821,136 @@
           }
         }
       }
+    },
+    "この会話で、私の%@を直してくれた表現と、覚えておくとよい言い回しを、多くて %lld 個選んでください。\n1 行に 1 つ、下の形だけで書いてください。前置き・番号・記号・説明は付けないでください。\n\n正しい言い方 ｜ 日本語の意味 ｜ 私が言ってしまった形（無ければ空）\n\n例：\nfor a split second ｜ ほんの一瞬 ｜ for a short second": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From this conversation, pick up to %2$lld items: expressions where you corrected my %1$@, and phrasings worth remembering.\nWrite one per line, in exactly the form below. No preamble, numbering, bullets or explanations.\n\ncorrect phrase ｜ meaning in my own language ｜ what I actually said (leave empty if none)\n\nExample:\nfor a split second ｜ a very short moment ｜ for a short second"
+          }
+        }
+      }
+    },
+    "ChatGPT や Claude などで%@を練習したあと、そこで直された表現をここに入れられます。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After practicing %@ with ChatGPT, Claude or another AI, you can bring the expressions it corrected into your phrase list."
+          }
+        }
+      }
+    },
+    "頼み文をコピーして、AI との会話に貼る": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the request and paste it into your AI chat"
+          }
+        }
+      }
+    },
+    "頼み文をコピー": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the request"
+          }
+        }
+      }
+    },
+    "コピーしました": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied"
+          }
+        }
+      }
+    },
+    "AI の返事をコピーして、ここに貼り付ける": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the AI's reply and paste it here"
+          }
+        }
+      }
+    },
+    "入れる表現を選ぶ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what to add"
+          }
+        }
+      }
+    },
+    "表現が見つかりませんでした。「正しい言い方 ｜ 意味」の形の行が要ります。頼み文をもう一度 AI に貼ってみてください。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No expressions found. Each line needs the form “correct phrase ｜ meaning”. Try pasting the request into your AI again."
+          }
+        }
+      }
+    },
+    "%lld 件を表現集に入れる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add %lld to your phrases"
+          }
+        }
+      }
+    },
+    "AI の会話から入れる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add from an AI chat"
+          }
+        }
+      }
+    },
+    "💬 AI の会話から入れる": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "💬 Add from an AI chat"
+          }
+        }
+      }
+    },
+    "言ってしまった形：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you said: %@"
+          }
+        }
+      }
+    },
+    "もう入っています": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already in your list"
+          }
+        }
+      }
     }
   }
 }

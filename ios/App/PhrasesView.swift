@@ -9,6 +9,7 @@ struct PhrasesView: View {
     @State private var confirmDelete: PhraseCard?
     @State private var opened: PhraseCard?
     @State private var scanning = false
+    @State private var importing = UserDefaults.standard.string(forKey: "HGImportDemo") != nil
 
     private let filters: [(String, String)] = [("all", String(localized: "すべて")), ("today", String(localized: "今日")), ("active", String(localized: "稽古中")), ("fresh", String(localized: "未挑戦")), ("graduated", String(localized: "卒業")), ("word", String(localized: "単語"))]
 
@@ -42,6 +43,7 @@ struct PhrasesView: View {
                     Button("＋ 追加") { adding = true }.buttonStyle(.borderedProminent).tint(Theme.accent)
                     Button("📷 スクショから") { scanning = true }.buttonStyle(.bordered).tint(Theme.accent)
                 }
+                Button("💬 AI の会話から入れる") { importing = true }.buttonStyle(.bordered).tint(Theme.accent)
                 Button(String(localized: "🃏 覚えてますか？（今日 \(Quiz.dueToday(model.snapshot.phrases, today: model.today).count) 問）")) { flashing = true }.buttonStyle(.bordered).tint(Theme.accent)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -77,6 +79,7 @@ struct PhrasesView: View {
         .background(Theme.bg)
         .sheet(isPresented: $adding) { AddPhraseSheet().environmentObject(model) }
         .sheet(isPresented: $scanning) { ScanSheet().environmentObject(model) }
+        .sheet(isPresented: $importing) { AIImportSheet().environmentObject(model) }
         .onAppear { model.refreshInbox(); if DevHooks.openScan { scanning = true }; if DevHooks.openFlash { flashing = true } }
         .sheet(isPresented: $flashing) { FlashSheet().environmentObject(model) }
         .sheet(item: $opened) { p in PhraseDetailSheet(card: p).environmentObject(model) }
