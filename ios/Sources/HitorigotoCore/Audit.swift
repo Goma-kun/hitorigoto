@@ -169,6 +169,13 @@ public enum Audit {
        その意味のままの自然な形に戻す。"note" には「〜と言いたかったなら」と、どの意味に取ったかを書く
      - 学習者の誤りが、少し形を変えただけで残っているところ。とくに語の組み合わせ（mistakes を improve する → fix / correct する）と、
        助動詞の取り違え（「覚えておく」のつもりの I can remember → I'll remember）
+     - 文法の形だけ直って、場面に合わない語が残っているところ。例: 使用量の上限に届いて使えなくなる話の
+       suspended from using（suspend は規則違反などで止められる響き → I'll run out / I'll hit the limit）、
+       日本語をそのまま置いた company PC（→ work computer。入れる先は on）。合う語に差し替え、その直しを "more_fixes" にも入れる
+       （"note" に、なぜ元の語が場面に合わないかを書く）
+   - ここで "more_fixes" に足す直しの "suggestion" は、差し替えたあとの修正版にそのままの形で出てくる言い方にする。
+     修正版が when the usage will be reset のままなのに、"suggestion" だけ when the limit resets と書く、という食い違いを作らない。
+     修正版のほうを変えるなら、その文の差し替えを必ず一緒に入れる。変えないなら、その直しは足さない
    - 文・例・数字・固有名詞を削る差し替えはしない。直すところが無ければ空配列にする
    - 学習者の言った前置き（it's not a specific place, but など、言いたかった中身のある部分）を消してあったら、戻す
    - 修正版の打ち間違いは学習者の誤りではないので、"more_fixes" には入れない。

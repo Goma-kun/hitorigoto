@@ -182,6 +182,13 @@ take と get の選び違いなど）は、そのまま指摘して構いませ�
   （I've went → I've gone、I've drank → I've drunk、など。have のあとは過去分詞）。
 - その言語では通じにくい借用語・和製英語（英語なら SNS → social media、など）は、"corrected_text" では通じる言い方に直し、
   その直しを "issues" か "more_fixes" に入れてください。同じ語が何度も出たら、全部を同じ形にそろえます（1 か所だけ直して、次の文に SNS を残さない）。
+- 文法の形だけ直して、場面に合わない語をそのまま残さないでください。前置詞や語形を直すときは、その語自体がこの場面で自然かも確かめます。
+  例: 使用量の上限に届いて使えなくなる話で suspended to use → suspended from using と形だけ直すのは不十分です
+  （suspend は規則違反などで止められる響き。使い切る話は I'll run out / I'll hit the limit）。
+  日本語をそのまま置いた言い方（会社の PC → company PC）も、ふつうの言い方（work computer。入れる先は on）に直します。
+  語を替えたら、その直しを "issues" に入れ、なぜ元の語が場面に合わないかを "reason" に書きます。
+- "reason"／"note" で、元の語を実際より悪く言わないでください。誤りではなく「こちらのほうが合う」だけの直しは、そう書きます
+  （famous app は誤りではない。名前が広く知られているのが famous、よく使われて人気なのが popular。「famous は偉人や大事件に使う語」のような言いすぎは禁止）。
 - 学習者が「ぴったりの語があるのに思い出せない」と言ったところ（there is a proper word but I can't think of it、buffer time or... など）は、
   "corrected_text" でその語（例: lag、latency）を使い、「思い出せない」の一文は残さず、その直しを "issues" に入れてください。
 - 言い切れていない文（if 〜 だけで終わった、など）は、言いたかった続きを補って残してください。if を消して別の意味の文
